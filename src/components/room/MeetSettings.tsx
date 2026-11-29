@@ -320,8 +320,8 @@ export function MeetSettings({
           {tab === "Reactions" && (
             <>
               <RoomSwitch
-                label="Reaction confirmations"
-                description="Show a confirmation when you send an emoji to in-call messages."
+                label="Floating reactions"
+                description="Show emoji reactions briefly over the lesson video. Reactions are not added to chat."
                 checked={reactionsEnabled}
                 onChange={() => setReactionsEnabled(!reactionsEnabled)}
               />

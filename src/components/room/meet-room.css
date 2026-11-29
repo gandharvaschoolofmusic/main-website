@@ -149,6 +149,20 @@
 .meet-reactions-menu{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);display:flex;align-items:center;padding:9px 12px;gap:5px;border-radius:32px;background:#292a2d;box-shadow:0 6px 20px #0005;z-index:20}
 .meet-reactions-menu button{border:0;background:transparent;font-size:26px;width:39px;height:42px;border-radius:50%}
 .meet-reactions-menu button:hover{background:#454749}
+.meet-hand-pill{display:flex;align-items:center;gap:8px;border:0;border-radius:24px;background:#81d789;color:#063916;padding:9px 12px;max-width:180px;flex-shrink:0}
+.meet-hand-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meet-tile-name.has-raised-hand{right:auto;max-width:calc(100% - 32px);padding:5px 10px;border-radius:18px;background:#81d789;color:#063916;text-shadow:none}
+.meet-person-hand{color:#81d789}
+.meet-raised-hands{margin-bottom:16px}
+.meet-lower-all{display:block;margin:4px 8px 4px auto}
+.meet-floating-reactions{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:8;border-radius:24px}
+.meet-floating-reaction{position:absolute;bottom:16px;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:120px;animation:meet-reaction-float 1.8s linear both;will-change:transform,opacity}
+.meet-floating-emoji{font-size:44px;line-height:1.2;filter:drop-shadow(0 2px 3px #0004)}
+.meet-reaction-name{border-radius:14px;background:#a8c7fa;color:#062e6f;padding:2px 9px;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes meet-reaction-float{0%{opacity:0;transform:translateY(0) scale(.95)}10%{opacity:1}80%{opacity:1}100%{opacity:0;transform:translateY(-150px) scale(1)}}
+@keyframes meet-reaction-fade{0%,100%{opacity:0}10%,80%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.meet-room .meet-floating-reaction{animation:meet-reaction-fade 1.8s linear both!important;will-change:opacity}}
+@media(max-width:600px){.meet-hand-pill{padding:7px;max-width:100px;font-size:11px!important}.meet-floating-emoji{font-size:34px}.meet-floating-reaction{max-width:80px}.meet-reaction-name{font-size:11px}}
 .meet-toast{position:absolute;bottom:100px;left:24px;background:#e3e3e3;color:#202124;border-radius:8px;box-shadow:0 4px 20px #0004;padding:8px 10px 8px 20px;display:flex;align-items:center;gap:16px;max-width:min(480px,calc(100% - 48px));z-index:30;font-size:13px}
 .meet-toast .meet-icon-button{width:32px;height:32px}
 .meet-toast .meet-icon-button:hover{background:#c4c7c5}
@@ -269,4 +283,10 @@
 .meet-recording-indicator[data-recording="false"] i { background: #d6b574; }
 
 .meet-recording-indicator i { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .meet-topbar:has(.meet-hand-pill) { height:auto; flex-wrap:wrap; gap:6px; padding-block:8px; }
+  .meet-topbar:has(.meet-hand-pill) .meet-room-heading { width:100%; }
+  .meet-topbar:has(.meet-hand-pill) .meet-top-actions { width:100%; justify-content:flex-end; }
+  .meet-topbar:has(.meet-hand-pill) .meet-hand-pill { margin-right:auto; }
+}
 @media (max-width: 600px) { .meet-recording-indicator { max-width: 90px; font-size: 11px; line-height: 1.2; } }

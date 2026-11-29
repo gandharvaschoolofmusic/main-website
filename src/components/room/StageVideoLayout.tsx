@@ -5,9 +5,11 @@ import {
   TrackReferenceOrPlaceholder,
   useTracks,
   useLocalParticipant,
+  useParticipantAttribute,
   VideoTrack,
 } from "@livekit/components-react";
 import { Track } from "livekit-client";
+import { RAISED_HAND_ATTRIBUTE } from "@/lib/room-participation";
 import { TurnTakingState } from "./TurnTakingControls";
 import { AudioMode } from "@/lib/audio-engine";
 import {
@@ -25,6 +27,7 @@ import {
   Maximize2,
   Minimize2,
   Video as VideoIcon,
+  Hand,
 } from "lucide-react";
 
 interface StageVideoLayoutProps {
@@ -660,6 +663,7 @@ function StageTile({
     : participantMetadata.role || (isLocal ? "You" : "Participant");
 
   const displayName = trackRef.participant.name || trackRef.participant.identity;
+  const handRaised = Boolean(useParticipantAttribute(RAISED_HAND_ATTRIBUTE, { participant: trackRef.participant }));
 
   // Mirror calculation
   const shouldMirror = useMemo(() => {
@@ -839,6 +843,7 @@ function StageTile({
       )}
 
       {/* Bottom Status Bar */}
+      {handRaised && <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-full bg-[#81d789] px-3 py-1.5 text-xs text-[#063916]" aria-label={`${displayName}: hand raised`}><Hand size={16}/><span>{displayName}</span></div>}
       {!isScreenShare && (
         <div
           className={`absolute flex items-center justify-between gap-1.5 pointer-events-none z-10 ${

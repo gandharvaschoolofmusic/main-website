@@ -8,6 +8,7 @@ interface RoomControlsProps {
   isVideoOff: boolean;
   isScreenSharing: boolean;
   handRaised: boolean;
+  handBusy?: boolean;
   captionsOpen: boolean;
   reactionsOpen: boolean;
   moreOpen: boolean;
@@ -36,7 +37,7 @@ export function RoomControls(props: RoomControlsProps) {
     <RoomIconButton label={props.isScreenSharing ? "Stop presenting" : "Present now"} active={props.isScreenSharing} onClick={props.onToggleScreenShare}><MonitorUp/></RoomIconButton>
     <RoomIconButton label="Send a reaction" active={props.reactionsOpen} aria-expanded={props.reactionsOpen} onClick={props.onToggleReactions}><Smile/></RoomIconButton>
     <RoomIconButton label="Captions" active={props.captionsOpen} className="meet-secondary-control" onClick={props.onToggleCaptions}><Captions/></RoomIconButton>
-    <RoomIconButton label={props.handRaised ? "Lower hand (Ctrl+Alt+H)" : "Raise hand (Ctrl+Alt+H)"} active={props.handRaised} onClick={props.onToggleHand}><Hand/></RoomIconButton>
+    <RoomIconButton label={props.handRaised ? "Lower hand (Ctrl+Alt+H)" : "Raise hand (Ctrl+Alt+H)"} active={props.handRaised} aria-pressed={props.handRaised} disabled={props.handBusy} onClick={props.onToggleHand}><Hand/></RoomIconButton>
     <RoomIconButton label="More options" active={props.moreOpen} aria-expanded={props.moreOpen} onClick={props.onToggleMore}><MoreVertical/></RoomIconButton>
     <RoomIconButton
       label={props.isLeaving ? "Ending meeting..." : "Leave call"}
