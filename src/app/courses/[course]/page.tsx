@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { CourseDataAll } from "@/Data/course";
+import coursePageMetadata from "@/content/course-page-metadata.json";
 import CoursePage, { CourseDataAllType } from "./Client";
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
@@ -33,6 +34,26 @@ export async function generateMetadata({
   const courseInfo: CourseDataAllType = CourseDataAll[`${course}All`];
 
   if (courseInfo) {
+    const supplied = coursePageMetadata[course as keyof typeof coursePageMetadata];
+    if (supplied) {
+      return {
+        // Preserve the school's supplied title exactly, without the layout suffix.
+        title: { absolute: supplied.title },
+        description: supplied.description,
+        alternates: { canonical: supplied.url },
+        openGraph: {
+          title: supplied.title,
+          description: supplied.description,
+          url: supplied.url,
+          type: "website",
+        },
+        twitter: {
+          card: "summary",
+          title: supplied.title,
+          description: supplied.description,
+        },
+      };
+    }
     return {
       title: `Learn Online ${courseInfo.title} Courses | Gandharva School Of Music`,
       description: `Master the ${courseInfo.title} from anywhere with world-class online lessons at Gandharva School of Music. Flexible programs for kids, teens, and adults. Start your musical journey today`,

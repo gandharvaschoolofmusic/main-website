@@ -1,0 +1,97 @@
+{
+  "piano": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/piano",
+    "title": "Learn Piano Online: Classical to Pop with Live Tutors",
+    "description": "Learn piano online with 1:1 live lessons, from Western classical to pop hits. Kids and adults can work towards graded certifications. Book a free trial."
+  },
+  "electronic-keyboard": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/electronic-keyboard",
+    "title": "Online Keyboard Classes for Kids & Adults, Live 1:1",
+    "description": "Play your favourite songs on the electronic keyboard. Personal live classes with structured levels and practice tools for beginners. Try a free class."
+  },
+  "acoustic-guitar": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/acoustic-guitar",
+    "title": "Learn Acoustic Guitar Online: Chords, Strumming & Songs",
+    "description": "Go from first chords to full songs with live 1:1 acoustic guitar lessons. Learn strumming, fingerpicking and theory at your own pace. Book a free trial."
+  },
+  "electric-guitar": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/electric-guitar",
+    "title": "Electric Guitar Classes Online: Riffs, Solos & Tone",
+    "description": "Master riffs, solos and lead techniques in live 1:1 electric guitar classes. Rock, blues and pop for every level, with expert tutors. Book a free trial."
+  },
+  "ukulele": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/ukulele",
+    "title": "Learn Ukulele Online: Fun Live Classes for All Ages",
+    "description": "Pick up the ukulele in just a few lessons. Live 1:1 classes with simple chords and sing-along songs, ideal for kids, beginners and adults. Try it free."
+  },
+  "violin": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/violin",
+    "title": "Online Violin Lessons: Bowing, Technique & Repertoire",
+    "description": "Build a strong violin foundation with live 1:1 lessons on posture, bowing, intonation and repertoire. Suitable for beginners to advanced. Book a free trial."
+  },
+  "flute": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/flute",
+    "title": "Flute Classes Online: Breath Control & Melodies, 1:1",
+    "description": "Learn the flute from home with personal live classes. Build breath control, fingering and expressive melodies, from film songs to classical. Book a free trial."
+  },
+  "tabla": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/tabla",
+    "title": "Learn Tabla Online: Taals, Bols & Rhythm with Experts",
+    "description": "Master tabla bols, taals and laykari in live 1:1 online classes. Build rhythm and hand technique step by step with expert tutors. Book a free trial."
+  },
+  "western-vocals": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/western-vocals",
+    "title": "Online Western Singing Lessons: Pitch, Range & Control",
+    "description": "Improve pitch, breathing, range and vocal control with live 1:1 western vocal lessons. Pop, rock and more, with graded certification options. Try it free."
+  },
+  "carnatic-vocals": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/carnatic-vocals",
+    "title": "Learn Carnatic Music Online: Varnams, Kritis & Ragas",
+    "description": "Study Carnatic vocals from sarali varisai to kritis with live 1:1 guidance. Build shruti, laya and raga knowledge with graded certification pathways."
+  },
+  "hindustani-vocals": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/hindustani-vocals",
+    "title": "Hindustani Classical Vocals Online: Riyaz, Raag & Taal",
+    "description": "Train in Hindustani classical singing with live 1:1 sessions. Learn swar, raag and taal with guided riyaz, from beginner to advanced. Book a free trial."
+  },
+  "bollywood-vocals": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/bollywood-vocals",
+    "title": "Bollywood Singing Classes Online: Sing Your Favourite Hits",
+    "description": "Sing iconic Bollywood songs with confidence. Live 1:1 classes improve pitch, expression and voice modulation for kids, hobbyists and aspiring singers."
+  },
+  "kannada-music": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/kannada-music",
+    "title": "Kannada Music Classes Online: Bhavageete & Film Songs",
+    "description": "Learn Kannada songs, from bhavageete and devotional to film hits, in live 1:1 online classes. Perfect your pronunciation and melody. Book a free trial."
+  },
+  "malayalam-music": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/malayalam-music",
+    "title": "Malayalam Music Lessons Online: Film & Devotional Songs",
+    "description": "Sing Malayalam film songs, light music and devotional favourites with live 1:1 coaching. Perfect your diction and melody from home. Book a free trial."
+  },
+  "tamil-music": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/tamil-music",
+    "title": "Learn Tamil Music Online: Film, Folk & Devotional Songs",
+    "description": "Explore Tamil music from film hits to devotional and folk songs. Live 1:1 online lessons help you sing with the right pronunciation and emotion. Try free."
+  },
+  "telugu-music": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/telugu-music",
+    "title": "Telugu Music Classes Online: Songs, Keertanas & Voice",
+    "description": "Learn Telugu film songs, keertanas and light music in personalised live classes. Strengthen your voice and rhythm step by step. Book a free trial."
+  },
+  "bharatanatyam": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/bharatanatyam",
+    "title": "Bharatanatyam Classes Online: Adavus, Mudras & Abhinaya",
+    "description": "Learn Bharatanatyam in live 1:1 online classes covering adavus, hasta mudras, rhythm and abhinaya. Build grace and stamina from beginner to stage-ready."
+  },
+  "kathak": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/kathak",
+    "title": "Learn Kathak Online: Tatkar, Chakkar & Expression",
+    "description": "Master Kathak with live 1:1 online classes. Learn tatkar, chakkars, tihai and expressive storytelling with experienced tutors. Book a free trial."
+  },
+  "bollywood-dance": {
+    "url": "https://www.gandharvaschoolofmusic.com/courses/bollywood-dance",
+    "title": "Online Bollywood Dance: Choreography, Rhythm & Energy",
+    "description": "Dance to your favourite Bollywood hits in live 1:1 online classes. Learn choreography, rhythm and expressions the fun way. Kids and adults welcome."
+  }
+}
