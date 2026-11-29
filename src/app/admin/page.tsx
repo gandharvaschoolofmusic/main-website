@@ -33,7 +33,7 @@ export const metadata = {
 // Minimizes load on remote Supabase PostgreSQL by 95% and guarantees < 50ms responses on navigation.
 const getCachedAdminOverviewData = unstable_cache(
   async () => {
-    return getResilientData("admin-overview-v3", async () => {
+    return getResilientData("admin-overview-v4", async () => {
       const now = new Date();
     const { start: startOfToday, endExclusive: startOfTomorrow } = getTimezoneDayBounds(now, IST_TIMEZONE);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -245,8 +245,16 @@ const getCachedAdminOverviewData = unstable_cache(
     const activeTeachers = dbActiveTeachers;
     const teachersAvailable = `${dbAvailableTeachers} approved faculty`;
 
-    const todayClassesTotal = dbTodayScheduledLessons + dbTodayCompletedLessons;
-    const todayClassesDetail = `${dbTodayScheduledLessons} scheduled · ${dbTodayCompletedLessons} complete`;
+    // Count every row in today's schedule, including rescheduled/cancelled lessons.
+    const todayClassesTotal = dbTodayLessonsRaw.length;
+    const rescheduledToday = dbTodayLessonsRaw.filter((l) => l.status === LessonStatus.RESCHEDULED).length;
+    const cancelledToday = dbTodayLessonsRaw.filter((l) => l.status === LessonStatus.CANCELLED).length;
+    const todayClassesDetail = [
+      `${dbTodayScheduledLessons} scheduled`,
+      `${dbTodayCompletedLessons} complete`,
+      ...(rescheduledToday ? [`${rescheduledToday} rescheduled`] : []),
+      ...(cancelledToday ? [`${cancelledToday} cancelled`] : []),
+    ].join(" · ");
 
     const liveClasses = dbLiveLessons;
     const liveClassesStatus = liveClasses > 0 ? `${liveClasses} active now` : "All rooms healthy";
@@ -528,7 +536,6 @@ const getCachedAdminOverviewData = unstable_cache(
         awaitingReview,
         awaitingReviewDetail,
       },
-      todaySessionsCount: todayClassesTotal,
       scheduleList,
       funnelStages,
       weeklyCollectionsDisplay,
@@ -541,7 +548,7 @@ const getCachedAdminOverviewData = unstable_cache(
     };
     });
   },
-  ["admin-overview-metrics-v3"],
+  ["admin-overview-metrics-v4"],
   {
     revalidate: 30,
     tags: ["admin-overview"],
@@ -571,7 +578,6 @@ const FALLBACK_OVERVIEW_DATA = {
     awaitingReview: 0,
     awaitingReviewDetail: "Queue clear",
   },
-  todaySessionsCount: 0,
   scheduleList: [] as ScheduleItem[],
   funnelStages: [
     { label: "Booked", count: 0, pct: 0 },
@@ -616,7 +622,7 @@ export default async function AdminOverviewPage() {
 
   // Resilient fallback if overview has 0 active students (transient DB drop or uninitialized state)
   if (!data || data.kpis.activeStudents === 0) {
-    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v3");
+    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v4");
     if (fallback && fallback.kpis?.activeStudents > 0) {
       data = fallback;
     }

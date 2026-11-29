@@ -85,7 +85,6 @@ export interface AdminOverviewClientProps {
   };
 
   // Today's schedule
-  todaySessionsCount: number;
   scheduleList: ScheduleItem[];
 
   // Trial conversion funnel
@@ -107,7 +106,6 @@ export interface AdminOverviewClientProps {
 
 export function AdminOverviewClient({
   kpis,
-  todaySessionsCount,
   scheduleList,
   funnelStages,
   weeklyCollectionsDisplay,
@@ -375,7 +373,7 @@ export function AdminOverviewClient({
               </p>
             </div>
             <span className="px-3 py-1 rounded-full bg-purple-50 text-[#3C096C] border border-purple-200 text-xs font-bold">
-              {todaySessionsCount} sessions
+              {scheduleList.length} {scheduleList.length === 1 ? "session" : "sessions"}
             </span>
           </div>
 
