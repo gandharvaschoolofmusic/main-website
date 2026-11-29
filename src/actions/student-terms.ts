@@ -1,7 +1,7 @@
 "use server";
 
 import { Role } from "@prisma/client";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { studentTermsVersion } from "@/lib/student-terms";
@@ -15,6 +15,8 @@ export async function acceptStudentTerms(version: string) {
     data: { studentTermsAcceptedAt: new Date(), studentTermsVersion },
   });
   const saved = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { studentTermsAcceptedAt: true } });
+  updateTag("admin-students");
+  revalidatePath("/admin/students");
   revalidatePath("/student/dashboard", "layout");
   return { acceptedAt: saved.studentTermsAcceptedAt!.toISOString() };
 }

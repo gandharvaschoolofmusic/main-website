@@ -13,7 +13,7 @@ export const metadata = {
 
 const getCachedAdminTeachersData = unstable_cache(
   async () => {
-    return getResilientData("admin-teachers-v3", async () => {
+    return getResilientData("admin-teachers-v4", async () => {
       // Run both queries in parallel
       const [dbUsers, dbEnrollments, completedCounts] = await Promise.all([
     // Query teacher users with trimmed relational profiles
@@ -207,6 +207,8 @@ const getCachedAdminTeachersData = unstable_cache(
     return {
       id: profile?.id || u.id,
       userId: u.id,
+      termsAcceptedAt: u.teacherTermsAcceptedAt?.toISOString() || null,
+      termsVersion: u.teacherTermsVersion || null,
       customId: u.customId || null,
       name: u.name || "Faculty Applicant",
       email: u.email,
@@ -298,7 +300,7 @@ const getCachedAdminTeachersData = unstable_cache(
     return formattedTeachers;
     });
   },
-  ["admin-teachers-data-v3"],
+  ["admin-teachers-data-v4"],
   { revalidate: 30, tags: ["admin-teachers", "teachers"] }
 );
 
@@ -311,13 +313,13 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
     formattedTeachers = await getCachedAdminTeachersData();
   } catch (err) {
     console.error("[AdminTeachersPage] Failed to load cached teachers data, using fallback:", err);
-    const fallback = getLastKnownGood<TeacherRecord[]>("admin-teachers-v3");
+    const fallback = getLastKnownGood<TeacherRecord[]>("admin-teachers-v4");
     if (fallback) formattedTeachers = fallback;
   }
 
   // Safety net: if formattedTeachers is empty, check resilient cache for last known good data
   if (!formattedTeachers || formattedTeachers.length === 0) {
-    const fallback = getLastKnownGood<TeacherRecord[]>("admin-teachers-v3");
+    const fallback = getLastKnownGood<TeacherRecord[]>("admin-teachers-v4");
     if (fallback && fallback.length > 0) {
       formattedTeachers = fallback;
     }

@@ -14,7 +14,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ChevronUp,
-  ShieldCheck,
+
 } from "lucide-react";
 
 export interface ProfileCompletionPopupProps {
@@ -28,13 +28,17 @@ export interface ProfileCompletionPopupProps {
     guardianName?: string | null;
     guardianPhone?: string | null;
     address?: string | null;
+    bio?: string | null;
+    instruments?: string[];
+    languages?: string[];
+    upiId?: string | null;
   };
-  hasTrialBooking: boolean;
+  role?: "student" | "teacher";
 }
 
 export function ProfileCompletionPopup({
   user,
-  hasTrialBooking,
+  role = "student",
 }: ProfileCompletionPopupProps) {
   const pathname = usePathname();
   const [isDismissed, setIsDismissed] = useState(false);
@@ -42,7 +46,13 @@ export function ProfileCompletionPopup({
   const [mounted, setMounted] = useState(false);
 
   // Check which details are missing
-  const checklist = [
+  const profilePath = `/${role}/dashboard/profile`;
+  const checklist = role === "teacher" ? [
+    { id: "bio", label: "Teaching bio", filled: (user.bio?.trim().length ?? 0) >= 20 },
+    { id: "instruments", label: "Instruments", filled: !!user.instruments?.length },
+    { id: "languages", label: "Languages", filled: !!user.languages?.length },
+    { id: "upi", label: "UPI ID", filled: !!user.upiId?.trim() },
+  ] : [
     {
       id: "country",
       label: "Country",
@@ -82,14 +92,14 @@ export function ProfileCompletionPopup({
     20 + (completedCount / totalCount) * 80
   );
   const isProfileFullyComplete = completedCount === totalCount;
-  const missingItems = checklist.filter((item) => !item.filled);
+
 
   useEffect(() => {
     setMounted(true);
     // Check if dismissed in this session
     try {
       const dismissed = sessionStorage.getItem(
-        `gsm_dismiss_profile_popup_${user.id}`
+        `gsm_dismiss_profile_popup_${role}_${user.id}`
       );
       if (dismissed === "true") {
         setIsDismissed(true);
@@ -97,14 +107,14 @@ export function ProfileCompletionPopup({
     } catch {
       // Ignore storage errors in private browsing
     }
-  }, [user.id]);
+  }, [user.id, role]);
 
   // Hide if already complete, dismissed, not mounted, or already on the profile page
   if (
     !mounted ||
     isProfileFullyComplete ||
     isDismissed ||
-    pathname === "/student/dashboard/profile"
+    pathname === profilePath
   ) {
     return null;
   }
@@ -112,7 +122,7 @@ export function ProfileCompletionPopup({
   const handleDismiss = () => {
     setIsDismissed(true);
     try {
-      sessionStorage.setItem(`gsm_dismiss_profile_popup_${user.id}`, "true");
+      sessionStorage.setItem(`gsm_dismiss_profile_popup_${role}_${user.id}`, "true");
     } catch {}
   };
 
@@ -165,12 +175,6 @@ export function ProfileCompletionPopup({
               <Sparkles className="w-5 h-5 text-cta" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-accent-subtle text-accent-dark border border-accent/30 text-[10px] font-extrabold uppercase tracking-wider">
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-                  {hasTrialBooking ? "Trial Booked" : "Account Setup"}
-                </span>
-              </div>
               <h3 className="text-sm font-bold text-heading mt-1 leading-tight tracking-tight">
                 Complete Your Profile
               </h3>
@@ -202,17 +206,9 @@ export function ProfileCompletionPopup({
 
         {/* Narrative Description */}
         <p className="text-xs text-body leading-relaxed mt-1">
-          {hasTrialBooking ? (
-            <>
-              Your trial session is scheduled! Complete your country, age, and
-              guardian contact so your maestro can personalize your 1:1 syllabus.
-            </>
-          ) : (
-            <>
-              Tell us a little more about yourself so our academy mentors can
-              tailor live lesson slots and coursework to your level.
-            </>
-          )}
+          {role === "teacher"
+            ? "Complete your teaching profile and add your UPI ID so the school can process your payouts."
+            : "Tell us a little more about yourself so our academy mentors can tailor live lesson slots and coursework to your level."}
         </p>
 
         {/* Progress Bar & Percentage */}
@@ -256,7 +252,7 @@ export function ProfileCompletionPopup({
         {/* Primary Action Button */}
         <div className="mt-4 pt-2">
           <Link
-            href="/student/dashboard/profile"
+            href={profilePath}
             className="group btn-tactile w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-primary via-[#6B1896] to-cta hover:opacity-95 text-white text-xs font-bold shadow-md shadow-primary/25 flex items-center justify-between transition-all cursor-pointer"
           >
             <span>Complete Profile Details</span>

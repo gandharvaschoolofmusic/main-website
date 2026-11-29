@@ -1,5 +1,7 @@
 "use client";
 
+import { TermsAcceptanceIndicator } from "@/components/admin/TermsAcceptanceIndicator";
+
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { formatToIST, fromISTInputToUtc, formatProfileLocation } from "@/lib/timezone";
 
@@ -59,6 +61,8 @@ import { isStudentConvertedOrEnrolled } from "@/lib/student-filters";
 export interface StudentRecord {
   id: string;
   customId?: string | null;
+  termsAcceptedAt?: string | null;
+  termsVersion?: string | null;
   name: string;
   email: string;
   phone: string | null;
@@ -869,6 +873,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                         <div className="text-[11px] text-body/70 truncate mt-0.5">
                           {primaryCourse} · {formatProfileLocation(st.country, st.timezone)}
                         </div>
+                        <div className="mt-1"><TermsAcceptanceIndicator acceptedAt={st.termsAcceptedAt} version={st.termsVersion} compact /></div>
                         <div className="mt-1">
                           {isDue ? (
                             <span className="text-[10px] font-semibold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-md font-numeric">
@@ -913,6 +918,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                       <h2 className="font-serif text-xl sm:text-2xl font-bold text-heading">
                         {selectedStudent.name}
                       </h2>
+                      <TermsAcceptanceIndicator acceptedAt={selectedStudent.termsAcceptedAt} version={selectedStudent.termsVersion} />
                       <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${selectedStudent.isActive
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                           : "bg-rose-50 text-rose-700 border-rose-200"

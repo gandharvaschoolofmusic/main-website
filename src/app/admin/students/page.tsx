@@ -18,7 +18,7 @@ export const metadata = {
 
 const getCachedAdminStudentsData = unstable_cache(
   async () => {
-    return getResilientData("admin-students-v8", async () => {
+    return getResilientData("admin-students-v9", async () => {
     // 0. Auto-resolve concluded lessons based on verified attendance
     try {
       await autoResolvePastLessons();
@@ -234,6 +234,8 @@ const getCachedAdminStudentsData = unstable_cache(
 
       return {
         id: s.id,
+        termsAcceptedAt: s.studentTermsAcceptedAt?.toISOString() || null,
+        termsVersion: s.studentTermsVersion || null,
         customId: s.customId || null,
         name: s.name || "Student",
         email: s.email,
@@ -337,7 +339,7 @@ const getCachedAdminStudentsData = unstable_cache(
     };
     });
   },
-  ["admin-students-data-v8"],
+  ["admin-students-data-v9"],
   { revalidate: 30, tags: ["admin-students", "students"] }
 );
 
@@ -354,13 +356,13 @@ export default async function AdminStudentsPage() {
     data = await getCachedAdminStudentsData();
   } catch (err) {
     console.error("[AdminStudentsPage] Failed to load cached students data, using fallback:", err);
-    const fallback = getLastKnownGood<typeof data>("admin-students-v8");
+    const fallback = getLastKnownGood<typeof data>("admin-students-v9");
     if (fallback) data = fallback;
   }
 
   // Safety net: if formattedStudents is empty, check resilient cache for last known good data
   if (!data.formattedStudents || data.formattedStudents.length === 0) {
-    const fallback = getLastKnownGood<typeof data>("admin-students-v8");
+    const fallback = getLastKnownGood<typeof data>("admin-students-v9");
     if (fallback && fallback.formattedStudents.length > 0) {
       data = fallback;
     }

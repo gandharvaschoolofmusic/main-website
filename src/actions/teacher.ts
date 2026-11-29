@@ -147,6 +147,7 @@ export async function updateTeacherProfileAction(
     });
 
     logger.info({ userId: user.id }, "Teacher profile updated");
+    revalidatePath("/teacher/dashboard", "layout");
     revalidatePath("/teacher/dashboard/profile");
     revalidatePath("/teacher/onboarding");
 
@@ -638,6 +639,7 @@ export async function updateTeacherPaymentDetailsAction(data: {
       { userId: targetUserId, upiId: trimmedUpi },
       "Teacher UPI payout details updated",
     );
+    revalidatePath("/teacher/dashboard", "layout");
     revalidatePath("/teacher/dashboard/profile");
     revalidatePath("/teacher/dashboard/earnings");
     revalidatePath("/admin/teachers");

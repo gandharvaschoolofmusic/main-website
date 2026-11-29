@@ -22,7 +22,7 @@ export default async function StudentDashboardLayout({
     redirect("/dashboard");
   }
 
-  // Check student profile completeness and trial booking status
+  // Check student profile completeness
   let profileData: {
     country: string | null;
     age: number | null;
@@ -30,8 +30,6 @@ export default async function StudentDashboardLayout({
     guardianName: string | null;
     guardianPhone: string | null;
     address: string | null;
-    trialStatus: { id: number | string } | null;
-    _count: { trialRequestsAsStudent: number };
   } | null = null;
 
   try {
@@ -44,24 +42,11 @@ export default async function StudentDashboardLayout({
         guardianName: true,
         guardianPhone: true,
         address: true,
-        trialStatus: {
-          select: { id: true },
-        },
-        _count: {
-          select: {
-            trialRequestsAsStudent: true,
-          },
-        },
       },
     });
   } catch (err) {
     console.warn("Could not query student profile completeness:", err);
   }
-
-  const hasTrialBooking = Boolean(
-    (profileData?._count?.trialRequestsAsStudent ?? 0) > 0 ||
-      profileData?.trialStatus
-  );
 
   return (
     <div className="flex flex-col sm:flex-row min-h-[calc(100vh-4rem)] bg-gradient-to-b from-bg via-bg-alt/15 to-bg text-heading">
@@ -90,7 +75,6 @@ export default async function StudentDashboardLayout({
             guardianPhone: profileData.guardianPhone,
             address: profileData.address,
           }}
-          hasTrialBooking={hasTrialBooking}
         />
       )}
     </div>
