@@ -58,6 +58,8 @@ model User {
   teacherProfile          TeacherProfile?
   allottedTrialsAsTeacher TrialRequest[]            @relation("TeacherAllottedTrials")
   trialRequestsAsStudent  TrialRequest[]            @relation("StudentTrialRequests")
+  trialFeedbackAsTeacher  TrialFeedback[]           @relation("TeacherTrialFeedback")
+  trialFeedbackAsStudent  TrialFeedback[]           @relation("StudentTrialFeedback")
 }
 
 model Account {
@@ -255,6 +257,7 @@ model Lesson {
   teacherProfile           TeacherProfile      @relation(fields: [teacherProfileId], references: [id], onDelete: Cascade)
   recordings               LessonRecording[]
   trialRequest             TrialRequest?
+  trialFeedback            TrialFeedback?
 
   @@index([teacherProfileId, startsAt])
   @@index([teacherId, startsAt])
@@ -324,6 +327,7 @@ model Course {
   teachers           CourseTeacher[]
   enrollments        Enrollment[]
   resourceShares     ResourceShare[]
+  trialFeedback      TrialFeedback[]
 
   @@index([isPublished])
   @@index([discipline])
@@ -485,6 +489,29 @@ model TicketMessage {
   ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId, createdAt])
+}
+
+/// Teacher assessments are kept separate from participant-facing lesson data.
+model TrialFeedback {
+  id                   String   @id @default(cuid())
+  lessonId             String   @unique
+  teacherId            String
+  studentId            String
+  studentLevel         String
+  suggestedCourseId    String?
+  suggestedCourseTitle String
+  classesPerWeek       Int
+  interest             String
+  note                 String?  @db.VarChar(150)
+  submittedAt          DateTime @default(now()) @db.Timestamptz(6)
+  lesson               Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  teacher              User     @relation("TeacherTrialFeedback", fields: [teacherId], references: [id], onDelete: Cascade)
+  student              User     @relation("StudentTrialFeedback", fields: [studentId], references: [id], onDelete: Cascade)
+  suggestedCourse      Course?  @relation(fields: [suggestedCourseId], references: [id], onDelete: SetNull)
+
+  @@index([teacherId])
+  @@index([studentId])
+  @@index([submittedAt])
 }
 
 model TrialRequest {

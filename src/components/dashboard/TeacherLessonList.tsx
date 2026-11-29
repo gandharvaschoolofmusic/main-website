@@ -8,6 +8,9 @@ import { CancelLessonModal } from "./CancelLessonModal";
 import { JOIN_WINDOW_MINUTES_BEFORE } from "@/types";
 import { useSyncedTime } from "@/lib/synced-time";
 import { releaseAllMediaDevices } from "@/lib/media-devices";
+import { TrialInstructions } from "@/components/trial/TrialInstructions";
+import { TrialFeedbackButton } from "@/components/trial/TrialFeedbackButton";
+import { canSubmitTrialFeedback } from "@/lib/trial-feedback";
 
 export interface TeacherDashboardLesson {
   id: string;
@@ -29,6 +32,7 @@ export interface TeacherDashboardLesson {
   cancelledBy?: string | null;
   cancelledAt?: string | null;
   recordingUrl?: string | null;
+  trialFeedbackSubmitted?: boolean;
 }
 
 interface TeacherLessonListProps {
@@ -71,6 +75,7 @@ export function TeacherLessonList({
   });
 
   const cancelledLessons = lessons.filter((l) => l.status === "CANCELLED");
+  const pendingFeedback = pastLessons.filter((lesson) => canSubmitTrialFeedback(lesson, now) && !lesson.trialFeedbackSubmitted);
 
   return (
     <div className="rounded-3xl border border-border-default bg-white p-6 shadow-sm space-y-6">
@@ -122,6 +127,13 @@ export function TeacherLessonList({
           </button>
         </div>
       </div>
+
+      {pendingFeedback.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+          <p><strong>{pendingFeedback.length} trial feedback form{pendingFeedback.length === 1 ? "" : "s"} pending.</strong> Submit feedback to the admin team within 24 hours of each class.</p>
+          <button type="button" onClick={() => setActiveTab("PAST")} className="rounded-lg bg-amber-100 px-3 py-2 font-semibold hover:bg-amber-200">Review completed trials</button>
+        </div>
+      )}
 
       {/* Tab Contents */}
       {activeTab === "UPCOMING" && (
@@ -253,6 +265,8 @@ export function TeacherLessonList({
                             </div>
                           </div>
                         </div>
+
+                        {lesson.lessonSource === "TRIAL" && <TrialInstructions role="teacher" />}
 
                         <div className="pt-3 border-t border-border-subtle flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-3">
@@ -436,7 +450,10 @@ export function TeacherLessonList({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-3 self-end sm:self-center">
+                  <div className="flex flex-wrap items-center gap-3 self-end sm:self-center">
+                    {canSubmitTrialFeedback(lesson, now) && (
+                      <TrialFeedbackButton lessonId={lesson.id} studentName={lesson.studentName} submitted={!!lesson.trialFeedbackSubmitted} />
+                    )}
                     {lesson.recordingUrl && (
                       <a
                         href={lesson.recordingUrl}

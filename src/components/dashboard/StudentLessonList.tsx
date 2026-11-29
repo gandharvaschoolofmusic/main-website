@@ -9,6 +9,7 @@ import { JOIN_WINDOW_MINUTES_BEFORE } from "@/types";
 import { useSyncedTime } from "@/lib/synced-time";
 import { releaseAllMediaDevices } from "@/lib/media-devices";
 import { Calendar, Clock, Video } from "lucide-react";
+import { TrialInstructions } from "@/components/trial/TrialInstructions";
 
 export interface StudentDashboardLesson {
   id: string;
@@ -201,6 +202,8 @@ export function StudentLessonList({
                         </div>
                       </div>
                     </div>
+
+                    {lesson.lessonSource === "TRIAL" && <TrialInstructions role="student" />}
 
                     <div className="pt-3 border-t border-surface-muted flex items-center justify-between gap-2">
                       <button

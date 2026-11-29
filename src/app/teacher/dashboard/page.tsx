@@ -27,6 +27,7 @@ export default async function TeacherDashboardPage() {
         lessonsAsTeacher: {
           omit: { attendanceLogs: true, chatLogs: true },
           include: {
+            trialFeedback: { select: { id: true } },
             student: {
               select: {
                 name: true,
@@ -140,6 +141,7 @@ export default async function TeacherDashboardPage() {
       cancelledBy: l.cancelledBy,
       cancelledAt: isCancelledValid ? new Date(l.cancelledAt).toISOString() : null,
       recordingUrl: l.recordingUrl,
+      trialFeedbackSubmitted: !!l.trialFeedback,
     };
   });
 

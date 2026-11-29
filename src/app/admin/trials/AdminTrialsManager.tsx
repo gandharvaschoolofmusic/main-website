@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { TrialRequestStatus } from "@prisma/client";
 import { IST_TIMEZONE, formatToIST, formatISTDateOnly, formatISTTimeOnly, fromISTInputToUtc, toISTInputString, getLocalDateString, formatTimezoneLabel, formatProfileLocation, formatInViewerTimezone, getTimezoneAbbr } from "@/lib/timezone";
 import {
@@ -1460,7 +1461,11 @@ export function AdminTrialsManager({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/admin/trials/feedback" className="px-4 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-primary text-xs font-semibold flex items-center gap-1.5">
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Feedback</span>
+          </Link>
           <button
             type="button"
             onClick={handleExportCsv}
