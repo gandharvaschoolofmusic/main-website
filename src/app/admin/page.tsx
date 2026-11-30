@@ -1,3 +1,5 @@
+import { STUDENT_DIRECTORY_WHERE } from "@/lib/student-filters";
+import { isActiveTrialLead, trialLeadNeedsFollowUp } from "@/lib/trial-lead-filters";
 import { getCollectionWeek, getCollectionBars, getOverviewLessonStatus } from "@/lib/admin-overview-metrics";
 import { autoResolvePastLessons } from "@/lib/attendance";
 import { getTeacherConflictLessonIds } from "@/lib/teacher-conflicts";
@@ -35,7 +37,7 @@ export const metadata = {
 // Minimizes load on remote Supabase PostgreSQL by 95% and guarantees < 50ms responses on navigation.
 const getCachedAdminOverviewData = unstable_cache(
   async () => {
-    return getResilientData("admin-overview-v5", async () => {
+    return getResilientData("admin-overview-v6", async () => {
       const now = new Date();
     const { start: startOfToday, endExclusive: startOfTomorrow } = getTimezoneDayBounds(now, IST_TIMEZONE);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -82,9 +84,9 @@ const getCachedAdminOverviewData = unstable_cache(
     try {
       const results = await Promise.allSettled([
         // 0: Active Students
-        db.user.count({ where: { role: Role.STUDENT, isActive: true } }),
+        db.user.count({ where: { ...STUDENT_DIRECTORY_WHERE, isActive: true } }),
         // 1: Students joined this month
-        db.user.count({ where: { role: Role.STUDENT, createdAt: { gte: startOfMonth } } }),
+        db.user.count({ where: { ...STUDENT_DIRECTORY_WHERE, isActive: true, createdAt: { gte: startOfMonth } } }),
         // 2: Active Teachers
         db.user.count({ where: { role: Role.TEACHER, isActive: true } }),
         // 3: Approved Teacher Profiles
@@ -160,10 +162,9 @@ const getCachedAdminOverviewData = unstable_cache(
           },
           orderBy: { startsAt: "asc" },
         }),
-        // 17: 30-day Trials (also provides pending trials and need-followup counts!)
+        // 17: All CRM leads; only the conversion funnel has a 30-day cutoff.
         db.trialRequest.findMany({
-          where: { createdAt: { gte: thirtyDaysAgo } },
-          select: { status: true, isContacted: true, isConverted: true },
+          select: { status: true, isContacted: true, isConverted: true, createdAt: true, followUpAt: true },
         }),
         // 18: INR payments in the current IST calendar week, shared by total and chart
         db.payment.findMany({
@@ -216,10 +217,11 @@ const getCachedAdminOverviewData = unstable_cache(
         dbTodayCompletedLessons = dbTodayLessonsRaw.filter((l) => l.status === LessonStatus.COMPLETED).length;
       }
       if (results[17].status === "fulfilled") {
-        const trials = results[17].value;
+        const allTrials = results[17].value;
+        const trials = allTrials.filter(t => t.createdAt >= thirtyDaysAgo);
         dbTrials30DaysCount = trials.length;
-        dbPendingTrials = trials.filter((t) => t.status === TrialRequestStatus.PENDING).length;
-        dbTrialsNeedFollowUp = trials.filter((t) => t.status === TrialRequestStatus.PENDING && !t.isContacted).length;
+        dbPendingTrials = allTrials.filter(isActiveTrialLead).length;
+        dbTrialsNeedFollowUp = allTrials.filter(t => trialLeadNeedsFollowUp(t, now)).length;
         dbTrialsAttendedCount = trials.filter((t) => t.status === TrialRequestStatus.ALLOTTED).length;
         dbTrialsQualifiedCount = trials.filter((t) => t.isContacted).length;
         dbTrialsConvertedCount = trials.filter((t) => t.isConverted).length;
@@ -230,7 +232,7 @@ const getCachedAdminOverviewData = unstable_cache(
       if (results[19].status === "fulfilled") conflictCount = results[19].value.length;
 
       const rejected = results.filter((r) => r.status === "rejected");
-      if (rejected.length > 3 || results[0].status === "rejected") {
+      if (rejected.length > 3 || results[0].status === "rejected" || results[17].status === "rejected") {
         const firstError = (rejected[0] as PromiseRejectedResult)?.reason;
         console.warn(`[AdminOverview] ${rejected.length} overview queries rejected. Triggering resilient retry:`, firstError);
         throw firstError || new Error(`Database overview query failed with ${rejected.length} rejected promises`);
@@ -493,7 +495,7 @@ const getCachedAdminOverviewData = unstable_cache(
     };
     });
   },
-  ["admin-overview-metrics-v5"],
+  ["admin-overview-metrics-v6"],
   {
     revalidate: 30,
     tags: ["admin-overview"],
@@ -567,7 +569,7 @@ export default async function AdminOverviewPage() {
 
   // Resilient fallback if overview has 0 active students (transient DB drop or uninitialized state)
   if (!data || data.kpis.activeStudents === 0) {
-    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v5");
+    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v6");
     if (fallback && fallback.kpis?.activeStudents > 0) {
       data = fallback;
     }

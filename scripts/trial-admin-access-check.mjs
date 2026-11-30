@@ -9,6 +9,7 @@ const state = globalThis.trialAccessCheck = {
   lesson: { id: "lesson", instrument: "Piano", studentId: "student", teacherId: "teacher", startsAt: new Date(Date.now() + 86400000), durationMinutes: 60, status: "SCHEDULED", lessonSource: "TRIAL" },
 };
 const mocks = {
+  "next/navigation": "export const useRouter=()=>({refresh:()=>{}}); export const redirect=()=>{throw Error('Redirect');}; export const notFound=()=>{throw Error('Not found');};",
   "@/lib/auth-helpers": `export const getCurrentUser=async()=>globalThis.trialAccessCheck.user;
     export const requireLessonParticipant=async()=>{const s=globalThis.trialAccessCheck;if(!s.allowed)throw Error('Forbidden');return {lesson:s.lesson,callerRole:s.user.role==='STUDENT'?'STUDENT':'TEACHER'}};`,
   "@/lib/db": `const s=globalThis.trialAccessCheck;export const db={
@@ -20,7 +21,7 @@ const mocks = {
     export const getPhoneLookupVariations=x=>[x];export const validateAndConsumePhoneOtp=async()=>({isValid:true});`,
   "@/actions/notifications": "export const createNotification=async()=>{};export const notifyAdmins=async()=>{};",
   "@/lib/id-generator": "export const generateNextStudentId=async()=> 'S0001';export const generateNextTrialId=async()=> 'TL00001';",
-  "next/cache": "export const revalidatePath=()=>{};",
+  "next/cache": "export const revalidatePath=()=>{}; export const updateTag=()=>{};",
   "@/components/room/LessonRoomClient": "export function LessonRoomClient(){return null}",
 };
 const bundle = await build({ stdin: { contents: `export {createTrialRequestAction} from './src/actions/trial';

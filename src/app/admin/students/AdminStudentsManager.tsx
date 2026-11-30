@@ -783,7 +783,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
           <div>
             <h2 className="font-serif text-lg font-bold text-heading">Directory</h2>
             <p className="text-xs text-body/70 mt-0.5 font-numeric">
-              {eligibleStudents.length} active {eligibleStudents.length === 1 ? "student" : "students"}
+              {eligibleStudents.length} {eligibleStudents.length === 1 ? "student" : "students"} · {eligibleStudents.filter(s => s.isActive).length} active
             </p>
           </div>
 

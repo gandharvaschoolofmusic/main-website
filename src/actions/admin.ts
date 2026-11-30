@@ -1034,6 +1034,9 @@ export async function updateLessonDateTimeAdminAction(input: {
     } catch {}
     revalidatePath("/admin/enrollments");
     revalidatePath("/admin/students");
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     revalidatePath("/student/dashboard");
     revalidatePath("/student/dashboard/calendar");
@@ -1325,6 +1328,9 @@ export async function saveFullEnrollmentPlanAction(input: {
     try {
       revalidateTag("admin-enrollments", "max");
     } catch {}
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     revalidatePath("/admin/students");
     revalidatePath("/admin/lessons");
@@ -2356,6 +2362,9 @@ export async function allotTrialTeacherAction(input: {
       // Non-blocking notification emission
     }
 
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     revalidatePath("/admin/lessons");
     revalidatePath("/admin");
@@ -2435,6 +2444,9 @@ export async function cancelTrialRequestAction(trialRequestId: string): Promise<
       }
     });
 
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     revalidatePath("/admin/lessons");
     revalidatePath("/admin");
@@ -2488,6 +2500,9 @@ export async function updateTrialLeadStatusAction(input: {
         },
       });
       if (!closed.count) return { success: false, error: "An enrolled student cannot be marked Not Converted." };
+      updateTag("admin-trials");
+      updateTag("admin-overview");
+      updateTag("admin-students");
       revalidatePath("/admin/trials");
       revalidatePath("/admin");
       return { success: true, message: "Trial booking closed as Not Converted." };
@@ -2598,6 +2613,9 @@ export async function updateTrialLeadStatusAction(input: {
       }
     }
 
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     return { success: true };
   } catch (error) {
@@ -2656,6 +2674,9 @@ export async function convertTrialToEnrollmentAction(input: {
       // Non-blocking notification emission
     }
 
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     revalidatePath("/admin/enrollments");
     revalidatePath("/admin");
@@ -2881,6 +2902,9 @@ export async function adminApproveAndAllotCourseAction(input: {
       revalidateTag("admin-enrollments", "max");
     } catch {}
     revalidatePath("/admin/lessons");
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     revalidatePath("/admin");
     revalidatePath("/student/dashboard");
@@ -2989,6 +3013,9 @@ export async function createAdminTrialLeadAction(input: {
       },
     });
 
+    updateTag("admin-trials");
+    updateTag("admin-overview");
+    updateTag("admin-students");
     revalidatePath("/admin/trials");
     return { success: true, data: { trialRequestId: trial.id, customId: trial.customId } };
   } catch (error) {

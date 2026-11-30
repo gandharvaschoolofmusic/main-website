@@ -1,3 +1,14 @@
+import type { Prisma } from "@prisma/client";
+
+/** Database counterpart of isStudentConvertedOrEnrolled, shared by directory and overview. */
+export const STUDENT_DIRECTORY_WHERE = {
+  role: "STUDENT",
+  OR: [
+    { enrollments: { some: { status: { not: "CANCELLED" } } } },
+    { trialRequestsAsStudent: { some: { isConverted: true } } },
+  ],
+} satisfies Prisma.UserWhereInput;
+
 /**
  * Student Directory Filtering Utilities
  *

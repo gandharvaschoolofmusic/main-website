@@ -10,7 +10,7 @@ const compiled = await transform(`
   const Role={ADMIN:'ADMIN'};
   const TrialRequestStatus={PENDING:'PENDING',ALLOTTED:'ALLOTTED',CANCELLED:'CANCELLED',NOT_CONVERTED:'NOT_CONVERTED'};
   const requireRole=async()=>{if(!s.allowed)throw Error('Unauthorized');};
-  const revalidatePath=()=>{};
+  const revalidatePath=()=>{}; const updateTag=()=>{};
   const logger={error:()=>{}};
   const db={trialRequest:{
     findUnique:async()=>s.lead,

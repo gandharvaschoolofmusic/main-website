@@ -271,10 +271,10 @@ export function AdminOverviewClient({
           </div>
         </div>
 
-        {/* Card 5: Pending trials */}
+        {/* Card 5: Active trial leads */}
         <div className="p-4 sm:p-4.5 rounded-2xl bg-white border border-neutral-200/80 shadow-2xs hover:shadow-xs transition-shadow col-span-2 sm:col-span-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-body font-medium">Pending trials</span>
+            <span className="text-xs text-body font-medium">Active trial leads</span>
             <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center">
               <Sparkles className="w-3.5 h-3.5" />
             </div>

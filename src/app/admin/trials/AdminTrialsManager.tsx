@@ -1,5 +1,7 @@
 "use client";
 
+import { isActiveTrialLead } from "@/lib/trial-lead-filters";
+
 import { useState, useTransition, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -313,7 +315,7 @@ export function AdminTrialsManager({
   const [pipelineStageFilter, setPipelineStageFilter] = useState("ALL_ACTIVE");
   const [courseInterestFilter, setCourseInterestFilter] = useState("ALL");
   const [assignedTeacherFilter, setAssignedTeacherFilter] = useState("ALL");
-  const [trialDateFilter, setTrialDateFilter] = useState("NEXT_30_DAYS");
+  const [trialDateFilter, setTrialDateFilter] = useState("ALL_TIME");
 
   // Transitions & Toasts
   const [isPending, startTransition] = useTransition();
@@ -478,7 +480,7 @@ export function AdminTrialsManager({
       followUpCount,
       convertedCount,
       notConvertedCount,
-      activeCount: requests.length - convertedCount - notConvertedCount,
+      activeCount: requests.filter(isActiveTrialLead).length,
       total: requests.length,
     };
   }, [requests]);
@@ -557,7 +559,7 @@ export function AdminTrialsManager({
         const stage = getLeadStageKey(r);
         if (pipelineStageFilter === "ALL_ACTIVE") {
           // All active in-progress stages (excluding converted students)
-          if (r.isConverted || stage === "CONVERTED" || stage === "NOT_CONVERTED") return false;
+          if (!isActiveTrialLead(r)) return false;
         } else if (
           pipelineStageFilter === "NEW_LEADS" ||
           pipelineStageFilter === "NEW"
@@ -1858,8 +1860,8 @@ export function AdminTrialsManager({
             onChange={(e) => setTrialDateFilter(e.target.value)}
             className="w-full rounded-xl bg-neutral-50/60 border border-neutral-200/80 px-3 py-2 text-xs text-heading focus:outline-none focus:border-primary focus:bg-white transition-all shadow-2xs"
           >
-            <option value="NEXT_30_DAYS">Next 30 days</option>
-            <option value="NEXT_7_DAYS">Next 7 days</option>
+            <option value="NEXT_30_DAYS">Past / next 30 days</option>
+            <option value="NEXT_7_DAYS">Past / next 7 days</option>
             <option value="THIS_MONTH">This month</option>
             <option value="ALL_TIME">All time</option>
           </select>
@@ -1873,8 +1875,11 @@ export function AdminTrialsManager({
           <div className="p-4 sm:p-5 border-b border-neutral-200/80 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-heading">
-                Active trial leads
+                {pipelineStageFilter === "ALL_ACTIVE" ? "Active trial leads" : "Trial leads"}
               </h2>
+              <p className="mt-1 text-xs text-body/70">
+                {filteredRequests.length} shown · {pipelineStageFilter === "ALL_ACTIVE" ? `${stageCounts.activeCount} active total` : `${requests.length} total leads`}
+              </p>
             </div>
           </div>
 

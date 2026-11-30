@@ -7,7 +7,7 @@ import {
   AdminStudentsManager,
   StudentRecord,
 } from "./AdminStudentsManager";
-import { isStudentConvertedOrEnrolled } from "@/lib/student-filters";
+import { isStudentConvertedOrEnrolled, STUDENT_DIRECTORY_WHERE } from "@/lib/student-filters";
 import { autoResolvePastLessons } from "@/lib/attendance";
 import { resolveProfileCountry } from "@/lib/timezone";
 
@@ -18,7 +18,7 @@ export const metadata = {
 
 const getCachedAdminStudentsData = unstable_cache(
   async () => {
-    return getResilientData("admin-students-v10", async () => {
+    return getResilientData("admin-students-v11", async () => {
     // 0. Auto-resolve concluded lessons based on verified attendance
     try {
       await autoResolvePastLessons();
@@ -30,7 +30,7 @@ const getCachedAdminStudentsData = unstable_cache(
     const [dbStudents, dbCourses, dbTeachers] = await Promise.all([
       // 1. Fetch students with trimmed relational data
       db.user.findMany({
-        where: { role: Role.STUDENT },
+        where: STUDENT_DIRECTORY_WHERE,
         include: {
           enrollments: {
             include: {
@@ -113,7 +113,6 @@ const getCachedAdminStudentsData = unstable_cache(
               },
             },
             orderBy: { createdAt: "desc" },
-            take: 10,
           },
           notifications: {
             orderBy: { createdAt: "desc" },
@@ -343,7 +342,7 @@ const getCachedAdminStudentsData = unstable_cache(
     };
     });
   },
-  ["admin-students-data-v10"],
+  ["admin-students-data-v11"],
   { revalidate: 30, tags: ["admin-students", "students"] }
 );
 
@@ -360,13 +359,13 @@ export default async function AdminStudentsPage() {
     data = await getCachedAdminStudentsData();
   } catch (err) {
     console.error("[AdminStudentsPage] Failed to load cached students data, using fallback:", err);
-    const fallback = getLastKnownGood<typeof data>("admin-students-v10");
+    const fallback = getLastKnownGood<typeof data>("admin-students-v11");
     if (fallback) data = fallback;
   }
 
   // Safety net: if formattedStudents is empty, check resilient cache for last known good data
   if (!data.formattedStudents || data.formattedStudents.length === 0) {
-    const fallback = getLastKnownGood<typeof data>("admin-students-v10");
+    const fallback = getLastKnownGood<typeof data>("admin-students-v11");
     if (fallback && fallback.formattedStudents.length > 0) {
       data = fallback;
     }
