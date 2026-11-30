@@ -1,6 +1,6 @@
 "use client";
 
-import { TermsAcceptanceIndicator } from "@/components/admin/TermsAcceptanceIndicator";
+import { StudentTermsReview } from "@/components/admin/StudentTermsReview";
 
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { formatToIST, fromISTInputToUtc, formatProfileLocation } from "@/lib/timezone";
@@ -212,6 +212,7 @@ export function AdminStudentsManager({
     | "PAYMENTS"
     | "COMMUNICATIONS"
     | "TIMELINE"
+    | "TERMS"
     | "CHAT_LOGS"
   >("OVERVIEW");
 
@@ -873,7 +874,6 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                         <div className="text-[11px] text-body/70 truncate mt-0.5">
                           {primaryCourse} · {formatProfileLocation(st.country, st.timezone)}
                         </div>
-                        <div className="mt-1"><TermsAcceptanceIndicator acceptedAt={st.termsAcceptedAt} version={st.termsVersion} compact /></div>
                         <div className="mt-1">
                           {isDue ? (
                             <span className="text-[10px] font-semibold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-md font-numeric">
@@ -918,7 +918,6 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                       <h2 className="font-serif text-xl sm:text-2xl font-bold text-heading">
                         {selectedStudent.name}
                       </h2>
-                      <TermsAcceptanceIndicator acceptedAt={selectedStudent.termsAcceptedAt} version={selectedStudent.termsVersion} />
                       <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${selectedStudent.isActive
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                           : "bg-rose-50 text-rose-700 border-rose-200"
@@ -1028,6 +1027,12 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                   </div>
                 </div>
                 <div>
+                  <div className="text-[11px] text-body/60 font-medium">Faculty Name</div>
+                  <div className="mt-0.5 text-xs font-bold text-heading">
+                    {[...new Set(selectedStudent.enrollments.filter(e => e.status === "ACTIVE").map(e => e.teacherName).filter(Boolean))].join(", ") || "Not allotted"}
+                  </div>
+                </div>
+                <div>
                   <div className="text-[11px] text-body/60 font-medium">Parent / guardian</div>
                   <div className="font-bold text-heading mt-0.5">
                     {selectedStudent.guardianName || "Not provided"}
@@ -1065,6 +1070,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                 { id: "COMMUNICATIONS", label: "Communications" },
                 { id: "TIMELINE", label: "Timeline" },
                 { id: "CHAT_LOGS", label: "Chat Logs" },
+                { id: "TERMS", label: "Terms & Conditions" },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -1081,6 +1087,8 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
             </div>
 
             {/* ─── TAB 1: OVERVIEW ─────────────────────────────────────── */}
+            {activeTab === "TERMS" && <StudentTermsReview key={selectedStudent.id} acceptedAt={selectedStudent.termsAcceptedAt} version={selectedStudent.termsVersion} />}
+
             {activeTab === "OVERVIEW" && (
               <div className="space-y-5 animate-in fade-in duration-200">
                 {/* ─── 4 Executive Metric Cards Row ────────────────────────── */}

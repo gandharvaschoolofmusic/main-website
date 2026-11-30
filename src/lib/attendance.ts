@@ -370,12 +370,12 @@ export function parseAttendanceLogs(
  *   2) Only the teacher joined, and the teacher stayed for at least 10 minutes (>= 600 seconds).
  * - Otherwise mark as CANCELLED (do NOT automatically mark as completed just because time has passed).
  */
-export async function autoResolvePastLessons(): Promise<number> {
+export async function autoResolvePastLessons(options: { startsAtFrom?: Date } = {}): Promise<number> {
   const now = new Date();
   const pastLessons = await db.lesson.findMany({
     where: {
       status: { in: [LessonStatus.SCHEDULED, LessonStatus.RESCHEDULED] },
-      startsAt: { lt: new Date(now.getTime() - 15 * 60 * 1000) },
+      startsAt: { gte: options.startsAtFrom, lt: new Date(now.getTime() - 15 * 60 * 1000) },
     },
     select: {
       id: true,
@@ -388,6 +388,7 @@ export async function autoResolvePastLessons(): Promise<number> {
       attendanceLogs: true,
       status: true,
     },
+    orderBy: { startsAt: "asc" },
     take: 100,
   });
 
@@ -433,25 +434,26 @@ export async function autoResolvePastLessons(): Promise<number> {
     const teacherTenMins = teacherJoined && teacherSeconds >= 600;
 
     if (bothJoined || teacherTenMins) {
-      await db.lesson.update({
-        where: { id: lesson.id },
+      const result = await db.lesson.updateMany({
+        where: { id: lesson.id, status: lesson.status, startsAt: lesson.startsAt, durationMinutes: lesson.durationMinutes },
         data: {
           status: LessonStatus.COMPLETED,
           teacherLeftAt: lesson.teacherLeftAt || now,
           studentLeftAt: studentJoined ? (lesson.studentLeftAt || now) : null,
         },
       });
+      resolvedCount += result.count;
     } else {
-      await db.lesson.update({
-        where: { id: lesson.id },
+      const result = await db.lesson.updateMany({
+        where: { id: lesson.id, status: lesson.status, startsAt: lesson.startsAt, durationMinutes: lesson.durationMinutes },
         data: {
           status: LessonStatus.CANCELLED,
           cancelledBy: "system_auto_resolve",
           cancelledAt: now,
         },
       });
+      resolvedCount += result.count;
     }
-    resolvedCount++;
   }
 
   return resolvedCount;

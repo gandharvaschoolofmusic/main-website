@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+const result=await build({entryPoints:['src/components/admin/StudentTermsReview.tsx'],bundle:true,write:false,platform:'node',format:'cjs',packages:'external',jsx:'automatic'});
+const mod={exports:{}};
+new Function('require','module','exports',result.outputFiles[0].text)(createRequire(import.meta.url),mod,mod.exports);
+const render=props=>renderToStaticMarkup(React.createElement(mod.exports.StudentTermsReview,props));
+const pending=render({acceptedAt:null});
+assert.ok(pending.includes('Terms pending')); assert.ok(!pending.includes('checked=""'));
+const accepted=render({acceptedAt:'2026-11-30T12:00:00Z',version:'policy-v1'});
+assert.ok(accepted.includes('Terms accepted') && accepted.includes('checked=""') && accepted.includes('disabled=""'));
+assert.ok(accepted.includes('policy-v1') && accepted.includes('IST') && !accepted.includes('IST IST'));
+assert.ok(accepted.includes('Read current student terms') && accepted.includes('not separate ticks'));
+console.log('PASS read-only accepted/pending checkbox, acceptance timestamp/version and complete policy review');

@@ -1,3 +1,5 @@
+import { getCollectionWeek, getCollectionBars, getOverviewLessonStatus } from "@/lib/admin-overview-metrics";
+import { autoResolvePastLessons } from "@/lib/attendance";
 import { getTeacherConflictLessonIds } from "@/lib/teacher-conflicts";
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
@@ -33,12 +35,14 @@ export const metadata = {
 // Minimizes load on remote Supabase PostgreSQL by 95% and guarantees < 50ms responses on navigation.
 const getCachedAdminOverviewData = unstable_cache(
   async () => {
-    return getResilientData("admin-overview-v4", async () => {
+    return getResilientData("admin-overview-v5", async () => {
       const now = new Date();
     const { start: startOfToday, endExclusive: startOfTomorrow } = getTimezoneDayBounds(now, IST_TIMEZONE);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const sevenDaysAgo = new Date(Date.now() - 7 * 86400000);
-    const fourteenDaysAgo = new Date(Date.now() - 14 * 86400000);
+    const { start: startOfWeek, priorStart: startOfPriorWeek } = getCollectionWeek(now);
+    // Resolve today before reading counts, using the existing attendance rules.
+    await autoResolvePastLessons({ startsAtFrom: startOfToday });
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
 
     // Initialize DB metrics with zero defaults
@@ -53,7 +57,6 @@ const getCachedAdminOverviewData = unstable_cache(
     let dbTrialsNeedFollowUp = 0;
     let dbActiveEnrollments = 0;
     let dbGoodStandingEnrollments = 0;
-    let dbThisWeekRevenueMinor = 0;
     let dbPriorWeekRevenueMinor = 0;
     let dbPendingRevenueMinor = 0;
     let dbEnrollmentPendingMinor = 0;
@@ -73,7 +76,7 @@ const getCachedAdminOverviewData = unstable_cache(
     let dbTrialsAttendedCount = 0;
     let dbTrialsQualifiedCount = 0;
     let dbTrialsConvertedCount = 0;
-    let dbPayments7DaysRaw: any[] = [];
+    let dbPaymentsThisWeekRaw: any[] = [];
     let conflictCount = 0;
 
     try {
@@ -107,10 +110,10 @@ const getCachedAdminOverviewData = unstable_cache(
             },
           },
         }),
-        // 6: Revenue collected prior 7-14 days
+        // 6: Revenue collected in the prior IST calendar week
         db.payment.aggregate({
           _sum: { amountMinorUnits: true },
-          where: { status: PaymentStatus.PAID, createdAt: { gte: fourteenDaysAgo, lt: sevenDaysAgo } },
+          where: { status: PaymentStatus.PAID, currency: "INR", createdAt: { gte: startOfPriorWeek, lt: startOfWeek } },
         }),
         // 7: Pending Payments sum
         db.payment.aggregate({
@@ -162,9 +165,9 @@ const getCachedAdminOverviewData = unstable_cache(
           where: { createdAt: { gte: thirtyDaysAgo } },
           select: { status: true, isContacted: true, isConverted: true },
         }),
-        // 18: Payments past 7 days for trend (also provides this week's revenue sum!)
+        // 18: INR payments in the current IST calendar week, shared by total and chart
         db.payment.findMany({
-          where: { status: PaymentStatus.PAID, createdAt: { gte: sevenDaysAgo } },
+          where: { status: PaymentStatus.PAID, currency: "INR", createdAt: { gte: startOfWeek, lte: now } },
           select: { amountMinorUnits: true, createdAt: true },
         }),
         // 19: Scheduled lessons for conflict detection
@@ -222,8 +225,7 @@ const getCachedAdminOverviewData = unstable_cache(
         dbTrialsConvertedCount = trials.filter((t) => t.isConverted).length;
       }
       if (results[18].status === "fulfilled") {
-        dbPayments7DaysRaw = results[18].value;
-        dbThisWeekRevenueMinor = dbPayments7DaysRaw.reduce((acc, p) => acc + (p.amountMinorUnits || 0), 0);
+        dbPaymentsThisWeekRaw = results[18].value;
       }
       if (results[19].status === "fulfilled") conflictCount = results[19].value.length;
 
@@ -284,7 +286,8 @@ const getCachedAdminOverviewData = unstable_cache(
           : `₹${overdueRupees.toLocaleString("en-IN")} overdue`)
       : "₹0 overdue";
 
-    const collectedWeekRupees = (dbThisWeekRevenueMinor || 0) / 100;
+    const collectionsBars: DailyCollectionBar[] = getCollectionBars(dbPaymentsThisWeekRaw, now);
+    const collectedWeekRupees = collectionsBars.reduce((total, bar) => total + bar.amountRupees, 0);
     const collectedThisWeek = collectedWeekRupees > 0
       ? (collectedWeekRupees >= 100000
           ? `₹${(collectedWeekRupees / 100000).toFixed(1)}L`
@@ -323,19 +326,7 @@ const getCachedAdminOverviewData = unstable_cache(
         timeZone: "Asia/Kolkata",
       });
 
-      let status: "CANCELLED" | "COMPLETED" | "IN_PROGRESS" | "JOIN_OPENS" | "SCHEDULED" = "SCHEDULED";
-      if (l.status === LessonStatus.CANCELLED) {
-        status = "CANCELLED";
-      } else if (l.status === LessonStatus.COMPLETED) {
-        status = "COMPLETED";
-      } else {
-        const diffMinutes = (startsDate.getTime() - now.getTime()) / 60000;
-        if (diffMinutes <= 0 && diffMinutes >= -(l.durationMinutes || 60)) {
-          status = "IN_PROGRESS";
-        } else if (diffMinutes > 0 && diffMinutes <= 30) {
-          status = "JOIN_OPENS";
-        }
-      }
+      const status = getOverviewLessonStatus(l, now);
 
       return {
         id: l.id,
@@ -380,53 +371,7 @@ const getCachedAdminOverviewData = unstable_cache(
     ];
 
     // ─── 4. REAL COLLECTIONS TREND (CALENDAR WEEK: M-S) ───────────────────────
-    const weekDayLetters = ["M", "T", "W", "T", "F", "S", "S"];
-    const currentDayIdx = (now.getDay() + 6) % 7; // 0=Mon, 1=Tue, ..., 6=Sun
-    const startOfCurrentWeek = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - currentDayIdx,
-      0,
-      0,
-      0,
-      0
-    );
 
-    const weeklyBuckets = weekDayLetters.map((letter, idx) => {
-      const dayDate = new Date(startOfCurrentWeek.getTime() + idx * 86400000);
-      const dateKey = `${dayDate.getFullYear()}-${dayDate.getMonth()}-${dayDate.getDate()}`;
-      const isSunday = idx === 6;
-      const isToday = idx === currentDayIdx;
-      return {
-        day: letter,
-        amountRupees: 0,
-        dateKey,
-        isSunday,
-        isToday,
-      };
-    });
-
-    if (dbPayments7DaysRaw && dbPayments7DaysRaw.length > 0) {
-      dbPayments7DaysRaw.forEach((p: any) => {
-        const pd = new Date(p.createdAt);
-        const pKey = `${pd.getFullYear()}-${pd.getMonth()}-${pd.getDate()}`;
-        const bucket = weeklyBuckets.find((b) => b.dateKey === pKey);
-        if (bucket) {
-          bucket.amountRupees += (p.amountMinorUnits || 0) / 100;
-        }
-      });
-    }
-
-    const maxWeeklyAmount = Math.max(...weeklyBuckets.map((b) => b.amountRupees), 0);
-    const collectionsBars: DailyCollectionBar[] = weeklyBuckets.map((b) => ({
-      day: b.day,
-      amountRupees: b.amountRupees,
-      heightPct:
-        maxWeeklyAmount > 0 && b.amountRupees > 0
-          ? Math.max(Math.round((b.amountRupees / maxWeeklyAmount) * 100), 20)
-          : 0,
-      isPeakOrCurrent: b.isSunday || (b.isToday && b.amountRupees > 0),
-    }));
 
     const weeklyCollectionsDisplay = collectedWeekRupees > 0
       ? `₹${collectedWeekRupees.toLocaleString("en-IN")} this week`
@@ -548,7 +493,7 @@ const getCachedAdminOverviewData = unstable_cache(
     };
     });
   },
-  ["admin-overview-metrics-v4"],
+  ["admin-overview-metrics-v5"],
   {
     revalidate: 30,
     tags: ["admin-overview"],
@@ -622,7 +567,7 @@ export default async function AdminOverviewPage() {
 
   // Resilient fallback if overview has 0 active students (transient DB drop or uninitialized state)
   if (!data || data.kpis.activeStudents === 0) {
-    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v4");
+    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v5");
     if (fallback && fallback.kpis?.activeStudents > 0) {
       data = fallback;
     }

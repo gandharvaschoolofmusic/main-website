@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const state = globalThis.adminScheduleCountCheck = { lessons: [], query: null };
 const mocks = {
+  "@/lib/attendance": `export const autoResolvePastLessons=async options=>{globalThis.adminScheduleCountCheck.resolvedFrom=options.startsAtFrom;return 0;};`,
+  "next/navigation": `export const useRouter=()=>({refresh:()=>{}}); export const redirect=()=>{throw Error("redirect");};`,
   "@/lib/auth-helpers": `export const getCurrentUser=async()=>({id:'admin',role:'ADMIN'});`,
   "@/lib/teacher-conflicts": `export const getTeacherConflictLessonIds=async()=>[];`,
   "@/lib/db-resilience": `export const getResilientData=async(key,fn)=>fn();export const getLastKnownGood=()=>null;`,
@@ -39,6 +41,7 @@ async function check(statuses, expectedDetail) {
   const plainText = html.replace(/<[^>]+>/g, "");
   assert.ok(plainText.includes(`${statuses.length} ${statuses.length === 1 ? "session" : "sessions"}`), "Badge matches rendered rows");
   for (let i = 0; i < statuses.length; i++) assert.ok(plainText.includes(`Student ${i}`));
+  assert.equal(state.resolvedFrom.toISOString(), state.query.where.startsAt.gte.toISOString(), "Resolve today before reading the schedule");
   assert.equal(state.query.where.startsAt.lt - state.query.where.startsAt.gte, 86400000);
   assert.ok(state.query.where.startsAt.gte.toISOString().endsWith("18:30:00.000Z"), "Full IST day starts at midnight");
 }

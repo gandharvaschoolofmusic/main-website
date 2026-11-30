@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+const result = await build({ entryPoints: ['src/lib/admin-overview-metrics.ts'], bundle: true, write: false, platform: 'node', format: 'esm' });
+const { getCollectionWeek, getCollectionBars, getOverviewLessonStatus } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].contents).toString('base64'));
+const monday = new Date('2026-11-29T18:30:00Z'); // Monday midnight IST, still Sunday UTC.
+assert.equal(getCollectionWeek(monday).start.toISOString(), monday.toISOString());
+assert.equal(getCollectionWeek(monday).priorStart.toISOString(), '2026-11-22T18:30:00.000Z');
+const sundayPayment = { createdAt: '2026-11-29T18:29:59Z', amountMinorUnits: 15150100 };
+assert.equal(getCollectionBars([sundayPayment], monday).reduce((n, b) => n + b.amountRupees, 0), 0);
+const bars = getCollectionBars([sundayPayment, { createdAt: monday, amountMinorUnits: 12550 }, { createdAt: '2026-11-30T18:30:00Z', amountMinorUnits: 20000 }], new Date('2026-12-01T10:00:00Z'));
+assert.equal(bars[0].amountRupees, 125.5); assert.equal(bars[1].amountRupees, 200);
+assert.equal(bars.reduce((n, b) => n + b.amountRupees, 0), 325.5);
+assert.equal(getCollectionWeek(new Date('2027-01-01T00:00:00Z')).start.toISOString(), '2026-12-27T18:30:00.000Z');
+const now = new Date('2026-11-30T12:00:00Z');
+const lesson = { status: 'SCHEDULED', startsAt: '2026-11-30T05:00:00Z', durationMinutes: 60 };
+assert.equal(getOverviewLessonStatus(lesson, now), 'ENDED');
+assert.equal(getOverviewLessonStatus({...lesson, status:'RESCHEDULED'}, now), 'ENDED');
+assert.equal(getOverviewLessonStatus({...lesson, status:'COMPLETED'}, now), 'COMPLETED');
+assert.equal(getOverviewLessonStatus({...lesson, status:'CANCELLED'}, now), 'CANCELLED');
+assert.equal(getOverviewLessonStatus({...lesson, startsAt:'2026-11-30T11:30:00Z'}, now), 'IN_PROGRESS');
+assert.equal(getOverviewLessonStatus({...lesson, startsAt:'2026-11-30T12:15:00Z'}, now), 'JOIN_OPENS');
+assert.equal(getOverviewLessonStatus({...lesson, startsAt:'2026-11-30T14:00:00Z'}, now), 'SCHEDULED');
+console.log('PASS IST Monday/Sunday boundary, prior-week exclusion, daily totals, year boundary and ended/rescheduled session statuses');

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Globe,
   Search,
@@ -32,7 +33,7 @@ export interface ScheduleItem {
   title: string;
   faculty: string;
   student: string;
-  status: "CANCELLED" | "COMPLETED" | "IN_PROGRESS" | "JOIN_OPENS" | "SCHEDULED";
+  status: "ENDED" | "CANCELLED" | "COMPLETED" | "IN_PROGRESS" | "JOIN_OPENS" | "SCHEDULED";
   joinTime?: string;
   lessonId?: string;
 }
@@ -116,6 +117,14 @@ export function AdminOverviewClient({
   payoutApproveCount,
   attentionItems,
 }: AdminOverviewClientProps) {
+  const router = useRouter();
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const timer = window.setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [router]);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
@@ -419,6 +428,7 @@ export function AdminOverviewClient({
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-center">
+                    {item.status === "ENDED" && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900">Ended · attendance pending</span>}
                     {item.status === "COMPLETED" && (
                       <span className="px-2.5 py-1 rounded-full bg-neutral-100 text-body/80 border border-neutral-200 text-[11px] font-medium">
                         Completed
