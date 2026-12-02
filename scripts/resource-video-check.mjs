@@ -17,7 +17,7 @@ const mocks = {
   }};`,
   "@/lib/supabase-storage": `const s=globalThis.resourceVideoTest;
     export const recordingPlaybackUrl=async url=>url;
-    export const getSupabaseClient=()=>({storage:{getBucket:async()=>({data:{file_size_limit:s.bucketLimit}}),from:()=>({
+    export const getSupabaseClient=()=>({storage:{getBucket:async()=>({data:{file_size_limit:s.bucketLimit,allowed_mime_types:s.allowedMimes}}),from:()=>({
       createSignedUploadUrl:async(path,options)=>{if(options.upsert)throw Error("Overwrite enabled");s.signedWrites++;return {data:{signedUrl:"https://storage.example/upload/"+path}};},
       info:async path=>({data:s.files.get(path)}),
       createSignedUrl:async path=>{s.signedReads++;return {data:{signedUrl:"https://storage.example/read/"+path}};}
@@ -127,6 +127,38 @@ try {
   state.shared.add(pdfSaved.data.id+":student-a");
   assert.equal((await api.resourcePlaybackAction(pdfSaved.data.id)).success,true);
   console.log("PASS 5.7 MB PDF direct upload, storage confirmation, retry, sharing and 25 MB limit");
+  for (const extension of api.RESOURCE_AUDIO_EXTENSIONS) {
+    state.user={id:"teacher-a",role:"TEACHER"};
+    const name=`Practice.${extension.toUpperCase()}`;
+    assert(api.RESOURCE_FILE_ACCEPT.split(",").includes(`.${extension}`));
+    const prepared=await api.prepareResourceMediaAction({...input,fileName:name,mimeType:"",category:"AUDIO_LESSON"});
+    assert.equal(prepared.success,true,`${extension}: ${prepared.error}`);
+    const ticket=api.verifyResourceUpload(prepared.data.ticket,state.user.id);
+    assert(ticket.path.startsWith("audio/teacher-a/"));
+    state.files.set(ticket.path,{size:input.size,contentType:prepared.data.mimeType});
+    assert.equal((await api.completeResourceMediaAction(prepared.data.ticket)).success,true,extension);
+  }
+  for (const reportedMime of ["", "audio/x-m4a", "video/mp4", "application/octet-stream"]) {
+    assert.equal(api.isResourceAudio("Voice.M4A", reportedMime), true);
+    assert.equal(api.isResourceVideo("Voice.M4A", reportedMime), false);
+    state.allowedMimes=["audio/x-m4a"];
+    const prepared=await api.prepareResourceMediaAction({...input,fileName:"Voice.M4A",mimeType:reportedMime,category:"AUDIO_LESSON"});
+    assert.equal(prepared.success,true,prepared.error);
+    assert.equal(prepared.data.mimeType,"audio/x-m4a");
+    const ticket=api.verifyResourceUpload(prepared.data.ticket,state.user.id);
+    state.files.set(ticket.path,{size:input.size,contentType:"audio/mp4; codecs=mp4a.40.2"});
+    assert.equal((await api.completeResourceMediaAction(prepared.data.ticket)).success,true);
+    state.files.set(ticket.path,{size:input.size,contentType:"text/html"});
+    assert.equal((await api.completeResourceMediaAction(prepared.data.ticket)).success,false);
+  }
+  state.allowedMimes=["audio/mpeg"];
+  assert.equal((await api.prepareResourceMediaAction({...input,fileName:"Voice.m4a"})).success,false);
+  state.allowedMimes=["audio/*"];
+  assert.equal((await api.prepareResourceMediaAction({...input,fileName:"Voice.m4a"})).success,true);
+  state.allowedMimes=null;
+  assert.equal(api.resourceMimeMatches("Voice.m4a","audio/mp4","application/octet-stream"),false);
+  assert.equal(api.resourceMimeMatches("Voice.m4a","audio/mp4"," AUDIO/X-M4A "),true);
+  console.log("PASS all listed audio extensions upload/finalize; M4A aliases, empty/browser MIME types, bucket allowlists and unrelated-type rejection");
   const audioInput={...input,fileName:"Practice.WAV",category:"AUDIO_LESSON"};
   state.user={id:"student-a",role:"STUDENT"};
   assert.equal((await api.prepareResourceMediaAction(audioInput)).success,false);

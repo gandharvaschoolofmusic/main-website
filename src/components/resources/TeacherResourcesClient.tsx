@@ -27,7 +27,7 @@ import {
   Layers,
   Video,
 } from "lucide-react";
-import { isResourceVideo, isResourceAudio, isResourceMedia, RESOURCE_FILE_ACCEPT, validateResourceFile } from "@/lib/resource-video";
+import { isResourceVideo, isResourceAudio, isResourceMedia, RESOURCE_FILE_ACCEPT, RESOURCE_AUDIO_FORMATS, validateResourceFile } from "@/lib/resource-video";
 import { uploadResourceMedia } from "@/lib/upload-resource-video";
 import { ResourceMediaPlayer } from "./ResourceMediaPlayer";
 import {
@@ -752,7 +752,7 @@ export function TeacherResourcesClient({
                           Drop file here or click to browse
                         </p>
                         <p className="text-[10px] text-body-muted mt-0.5">
-                          MP3, WAV, M4A, OGG, AAC, FLAC, OPUS, MP4, WebM, MOV, M4V, PDF, and notes.
+                          Audio: {RESOURCE_AUDIO_FORMATS}. Videos, PDF, and notes are also supported.
                         </p>
                       </div>
                     )}

@@ -7,6 +7,7 @@ import { uploadToSupabase, deleteFromSupabase, isStorageConfigured } from "@/lib
 import { createNotification } from "@/actions/notifications";
 import { revalidatePath } from "next/cache";
 import { logger } from "@/lib/logger";
+import { resourceFileType, RESOURCE_AUDIO_FORMATS } from "@/lib/resource-video";
 
 export type ResourceActionResponse<T = unknown> = {
   success: boolean;
@@ -17,27 +18,6 @@ export type ResourceActionResponse<T = unknown> = {
 
 // ─── Maximum file size: 25 MB ────────────────────────────────────────────────
 const MAX_RESOURCE_SIZE = 25 * 1024 * 1024;
-
-// ─── Allowed extensions ──────────────────────────────────────────────────────
-const ALLOWED_EXTENSIONS = [
-  "pdf",
-  "mp3",
-  "wav",
-  "m4a",
-  "ogg",
-  "aac",
-  "flac",
-  "opus",
-  "doc",
-  "docx",
-  "txt",
-  "png",
-  "jpg",
-  "jpeg",
-  "webp",
-  "zip",
-  "mp4",
-];
 
 // ─── 1. Upload Resource (Teacher only) ────────────────────────────────────────
 
@@ -81,10 +61,10 @@ export async function uploadResourceAction(
     }
 
     const fileExt = file.name.split(".").pop()?.toLowerCase() || "";
-    if (!ALLOWED_EXTENSIONS.includes(fileExt)) {
+    if (!resourceFileType(file.name, file.type)) {
       return {
         success: false,
-        error: `File format .${fileExt} is not supported. Allowed formats: PDF, MP3, WAV, M4A, OGG, AAC, FLAC, OPUS, DOC, DOCX, Images, MP4, ZIP.`,
+        error: `File format .${fileExt} is not supported. Allowed audio formats: ${RESOURCE_AUDIO_FORMATS}. Documents, images, videos and ZIP are also supported.`,
       };
     }
 
@@ -103,7 +83,7 @@ export async function uploadResourceAction(
     const uploadResult = await uploadToSupabase(
       buffer,
       file.name,
-      file.type || "application/octet-stream",
+      resourceFileType(file.name, file.type)!,
       { bucket: "resources" }
     );
 

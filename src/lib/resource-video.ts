@@ -1,9 +1,47 @@
 export const MAX_RESOURCE_VIDEO_SIZE = 250 * 1024 * 1024;
-export const RESOURCE_FILE_ACCEPT = ".pdf,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp,.zip,.mp4,.webm,.mov,.m4v,.mpeg,.mpg,.mpga";
 const audioTypes: Record<string, string> = {
   mpga: "audio/mpeg", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg",
   aac: "audio/aac", flac: "audio/flac", opus: "audio/ogg",
+  mp2: "audio/mpeg", mpa: "audio/mpeg", m4b: "audio/mp4", oga: "audio/ogg",
+  wave: "audio/wav", aif: "audio/aiff", aiff: "audio/aiff", aifc: "audio/aiff",
+  amr: "audio/amr", awb: "audio/amr-wb", wma: "audio/x-ms-wma", caf: "audio/x-caf",
+  au: "audio/basic", snd: "audio/basic", mid: "audio/midi", midi: "audio/midi",
+  ape: "audio/x-ape", wv: "audio/x-wavpack", ac3: "audio/ac3", dts: "audio/vnd.dts",
+  adts: "audio/aac", "3ga": "audio/3gpp",
 };
+export const RESOURCE_AUDIO_EXTENSIONS = Object.keys(audioTypes);
+export const RESOURCE_AUDIO_FORMATS = RESOURCE_AUDIO_EXTENSIONS.map(ext => ext.toUpperCase()).join(", ");
+export const RESOURCE_FILE_ACCEPT = [...RESOURCE_AUDIO_EXTENSIONS.map(ext => `.${ext}`), ".pdf", ".doc", ".docx", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".zip", ".mp4", ".webm", ".mov", ".m4v", ".mpeg", ".mpg"].join(",");
+
+const audioMimeAliases: Record<string, string[]> = {
+  "audio/mp4": ["audio/mp4", "audio/x-m4a", "audio/m4a", "audio/m4b", "audio/x-mp4"],
+  "audio/wav": ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"],
+  "audio/mpeg": ["audio/mpeg", "audio/mp3", "audio/x-mp3", "audio/mpg"],
+  "audio/aac": ["audio/aac", "audio/x-aac", "audio/aacp"],
+  "audio/ogg": ["audio/ogg", "application/ogg", "audio/opus"],
+  "audio/flac": ["audio/flac", "audio/x-flac"],
+  "audio/aiff": ["audio/aiff", "audio/x-aiff"],
+  "audio/midi": ["audio/midi", "audio/x-midi", "audio/mid"],
+};
+const normalizeMime = (mime: string) => mime.split(";")[0].trim().toLowerCase();
+
+export function resourceMimeTypes(name: string, mimeType?: string) {
+  const canonical = resourceFileType(name, mimeType);
+  return canonical ? audioMimeAliases[canonical] || [canonical] : [];
+}
+
+export function resourceMimeMatches(name: string, expected: string, actual?: string | null) {
+  return !!actual && resourceMimeTypes(name, expected).includes(normalizeMime(actual));
+}
+
+export function resourceStorageMime(name: string, mimeType?: string, allowed?: string[] | null) {
+  const candidates = resourceMimeTypes(name, mimeType);
+  if (!allowed?.length) return candidates[0];
+  return candidates.find(candidate => allowed.some(rule => {
+    const normalized = normalizeMime(rule);
+    return normalized === candidate || normalized === "*/*" || normalized === `${candidate.split("/")[0]}/*`;
+  }));
+}
 
 export function resourceAudioType(name: string) {
   const extension = name.split(".").pop()?.toLowerCase() || "";
@@ -24,7 +62,7 @@ export function resourceMediaType(name: string, mimeType?: string) {
 }
 
 export function validateResourceMedia(name: string, size: number) {
-  if (!resourceMediaType(name)) return "Choose MP3, WAV, M4A, OGG, AAC, FLAC, OPUS, MP4, WebM, MOV, M4V, MPEG, MPG, or MPGA.";
+  if (!resourceMediaType(name)) return `Choose a supported audio (${RESOURCE_AUDIO_FORMATS}) or video (MP4, WebM, MOV, M4V, MPEG, MPG) file.`;
   if (!Number.isSafeInteger(size) || size <= 0) return "Choose a file that is not empty.";
   if (size > MAX_RESOURCE_VIDEO_SIZE) return "Audio and video files can be up to 250 MB.";
   return null;
@@ -39,6 +77,7 @@ export function resourceVideoType(name: string) {
 }
 
 export function isResourceVideo(name: string, mimeType?: string | null) {
+  if (resourceAudioType(name)) return false;
   if (mimeType?.startsWith("audio/")) return false;
   return !!resourceVideoType(name) || !!mimeType?.startsWith("video/");
 }

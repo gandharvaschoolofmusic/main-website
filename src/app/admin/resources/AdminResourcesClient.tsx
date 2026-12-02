@@ -38,7 +38,7 @@ import {
   AllottedStudentOption,
 } from "@/actions/resources";
 import { ResourceCategory } from "@prisma/client";
-import { isResourceAudio, isResourceMedia, validateResourceFile, RESOURCE_FILE_ACCEPT } from "@/lib/resource-video";
+import { isResourceAudio, isResourceMedia, validateResourceFile, RESOURCE_FILE_ACCEPT, RESOURCE_AUDIO_FORMATS } from "@/lib/resource-video";
 import { uploadResourceMedia } from "@/lib/upload-resource-video";
 import { ResourceMediaPlayer } from "@/components/resources/ResourceMediaPlayer";
 
@@ -833,7 +833,7 @@ export function AdminResourcesClient({
                           Click or drag and drop file here
                         </p>
                         <p className="text-[11px] text-body/50">
-                          Audio and video up to 250 MB. Documents and other files up to 25 MB.
+                          Audio: {RESOURCE_AUDIO_FORMATS}. Audio and video up to 250 MB. Documents and other files up to 25 MB.
                         </p>
                       </div>
                     )}

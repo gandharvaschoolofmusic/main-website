@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getSupabaseClient, recordingPlaybackUrl } from "@/lib/supabase-storage";
-import { resourceFileType, validateResourceFile, isResourceAudio, isResourceVideo } from "@/lib/resource-video";
+import { resourceFileType, validateResourceFile, isResourceAudio, isResourceVideo, resourceStorageMime, resourceMimeMatches } from "@/lib/resource-video";
 import { signResourceUpload, verifyResourceUpload } from "@/lib/resource-upload-ticket";
 import type { ResourceActionResponse } from "./resources";
 
@@ -43,7 +43,8 @@ export async function prepareResourceMediaAction(input: {
     }
     const id = randomUUID();
     const path = `${isResourceAudio(input.fileName, resourceFileType(input.fileName, input.mimeType)) ? "audio" : isResourceVideo(input.fileName) ? "videos" : "files"}/${userId}/${id}.${input.fileName.split(".").pop()!.toLowerCase()}`;
-    const mimeType = resourceFileType(input.fileName, input.mimeType)!;
+    const mimeType = resourceStorageMime(input.fileName, input.mimeType, bucket.allowed_mime_types);
+    if (!mimeType) throw new Error("This file format is blocked by the resources storage settings. Ask administration to enable its audio/video MIME type.");
     const ticket = signResourceUpload({ ...input, title, id, path, mimeType, userId, expires: Date.now() + 2 * 60 * 60 * 1000 });
     const { data, error } = await client.storage.from("resources").createSignedUploadUrl(path, { upsert: false });
     if (error || !data) throw new Error("Could not prepare media storage. Please try again or contact administration.");
@@ -61,7 +62,7 @@ export async function completeResourceMediaAction(token: string): Promise<Resour
     // Never create a playable database entry until storage confirms the complete file.
     const { data: file, error } = await client.storage.from("resources").info(ticket.path);
     if (error || !file) throw new Error("The file has not finished uploading. Please try again.");
-    if (file.size !== ticket.size || file.contentType?.split(";")[0] !== ticket.mimeType) {
+    if (file.size !== ticket.size || !resourceMimeMatches(ticket.fileName, ticket.mimeType, file.contentType)) {
       throw new Error("The uploaded file does not match the selected file. Please upload it again.");
     }
     const resource = await db.resource.upsert({
