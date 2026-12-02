@@ -9,6 +9,7 @@ import {
 } from "./AdminStudentsManager";
 import { isStudentConvertedOrEnrolled, STUDENT_DIRECTORY_WHERE } from "@/lib/student-filters";
 import { autoResolvePastLessons } from "@/lib/attendance";
+import { getStudentSessionSchedule } from "@/lib/student-session-schedule";
 import { resolveProfileCountry } from "@/lib/timezone";
 
 export const metadata = {
@@ -18,7 +19,7 @@ export const metadata = {
 
 const getCachedAdminStudentsData = unstable_cache(
   async () => {
-    return getResilientData("admin-students-v11", async () => {
+    return getResilientData("admin-students-v12", async () => {
     // 0. Auto-resolve concluded lessons based on verified attendance
     try {
       await autoResolvePastLessons();
@@ -163,6 +164,24 @@ const getCachedAdminStudentsData = unstable_cache(
       }),
     ]);
 
+    // Fetch the complete upcoming schedule separately from the capped lesson history.
+    const scheduleNow = new Date();
+    const upcomingLessons = dbStudents.length ? await db.lesson.findMany({
+      where: {
+        studentId: { in: dbStudents.map(student => student.id) },
+        status: { in: ["SCHEDULED", "RESCHEDULED"] },
+        startsAt: { gte: scheduleNow },
+      },
+      select: { studentId: true, startsAt: true, status: true },
+      orderBy: { startsAt: "asc" },
+    }) : [];
+    const schedulesByStudent = new Map<string, typeof upcomingLessons>();
+    for (const lesson of upcomingLessons) {
+      const lessons = schedulesByStudent.get(lesson.studentId) || [];
+      lessons.push(lesson);
+      schedulesByStudent.set(lesson.studentId, lessons);
+    }
+
     // Format student records cleanly for client state
     const assignedTeacherIds = [...new Set(dbStudents.flatMap(s => s.enrollments.map(e => e.teacherId).filter((id): id is string => !!id)))];
     const assignedTeachers = assignedTeacherIds.length ? await db.user.findMany({ where: { id: { in: assignedTeacherIds } }, select: { id: true, name: true } }) : [];
@@ -254,6 +273,7 @@ const getCachedAdminStudentsData = unstable_cache(
         isActive: s.isActive,
         outstandingRupees: totalOutstandingRupees,
         enrollments: formattedEnrollments,
+        schedule: getStudentSessionSchedule(schedulesByStudent.get(s.id) || [], s.timezone, scheduleNow),
         lessons: s.lessonsAsStudent.map((l) => ({
           id: l.id,
           instrument: l.instrument,
@@ -342,7 +362,7 @@ const getCachedAdminStudentsData = unstable_cache(
     };
     });
   },
-  ["admin-students-data-v11"],
+  ["admin-students-data-v12"],
   { revalidate: 30, tags: ["admin-students", "students"] }
 );
 
@@ -359,13 +379,13 @@ export default async function AdminStudentsPage() {
     data = await getCachedAdminStudentsData();
   } catch (err) {
     console.error("[AdminStudentsPage] Failed to load cached students data, using fallback:", err);
-    const fallback = getLastKnownGood<typeof data>("admin-students-v11");
+    const fallback = getLastKnownGood<typeof data>("admin-students-v12");
     if (fallback) data = fallback;
   }
 
   // Safety net: if formattedStudents is empty, check resilient cache for last known good data
   if (!data.formattedStudents || data.formattedStudents.length === 0) {
-    const fallback = getLastKnownGood<typeof data>("admin-students-v11");
+    const fallback = getLastKnownGood<typeof data>("admin-students-v12");
     if (fallback && fallback.formattedStudents.length > 0) {
       data = fallback;
     }

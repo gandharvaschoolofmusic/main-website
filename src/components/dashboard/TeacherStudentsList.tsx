@@ -15,12 +15,11 @@ import type { StudentSessionSlot } from "@/lib/student-session-schedule";
 export interface StudentItem {
   studentId: string;
   studentName: string;
-  studentTimezone: string | null;
   courseTitle: string;
   type: "COURSE" | "TRIAL";
   sessionsCompleted: number;
   sessionsTotal: number;
-  schedule: StudentSessionSlot[];
+  schedule: Omit<StudentSessionSlot, "studentLocal">[];
   instrument: string;
 }
 
@@ -132,9 +131,6 @@ export function TeacherStudentsList({
                         <h4 className="text-sm font-bold text-heading">
                           {s.studentName}
                         </h4>
-                        <p className="text-[11px] text-body">
-                          {s.studentTimezone || "Student timezone not set"}
-                        </p>
                       </div>
                     </div>
 
@@ -183,9 +179,8 @@ export function TeacherStudentsList({
                       <span>Scheduled days & times</span>
                     </div>
                     {s.schedule.length ? s.schedule.map((slot) => (
-                      <div key={`${slot.ist}-${slot.studentLocal}`} className="space-y-1">
+                      <div key={slot.ist} className="space-y-1">
                         <p className="font-semibold text-heading">{slot.ist}</p>
-                        <p>{slot.studentLocal ? `${slot.studentLocal} · Student time` : "Student timezone not set"}</p>
                         <p className="text-[11px] text-body-muted">Next: {slot.nextDateIst} (IST)</p>
                       </div>
                     )) : <p>No upcoming sessions booked</p>}

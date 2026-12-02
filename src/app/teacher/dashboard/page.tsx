@@ -31,7 +31,6 @@ export default async function TeacherDashboardPage() {
             student: {
               select: {
                 name: true,
-                timezone: true,
               },
             },
             enrollment: {
@@ -122,7 +121,6 @@ export default async function TeacherDashboardPage() {
       durationMinutes: l.durationMinutes || 60,
       status: l.status,
       lessonSource: l.lessonSource as "TRIAL" | "ENROLLMENT",
-      studentTimezone: l.student?.timezone || "UTC",
       courseTitle: l.enrollment?.course?.title,
       groupRoomId: l.groupRoomId,
       formattedTime: isStartsValid

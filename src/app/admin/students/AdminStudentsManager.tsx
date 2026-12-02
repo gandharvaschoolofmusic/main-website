@@ -1,6 +1,8 @@
 "use client";
 
 import { StudentTermsReview } from "@/components/admin/StudentTermsReview";
+import { StudentScheduleSummary } from "@/components/admin/StudentScheduleSummary";
+import type { StudentSessionSlot } from "@/lib/student-session-schedule";
 
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { formatToIST, fromISTInputToUtc, formatProfileLocation } from "@/lib/timezone";
@@ -76,6 +78,7 @@ export interface StudentRecord {
   createdAt: string;
   isActive: boolean;
   outstandingRupees?: number;
+  schedule?: StudentSessionSlot[];
   enrollments: {
     id: string;
     courseId: string;
@@ -300,6 +303,7 @@ export function AdminStudentsManager({
     try {
       const res = await updateStudentLessonStatusAction(lessonId, newStatus as any);
       if (res.success) {
+        router.refresh();
         showToast(
           res.message ||
           `Class status updated to ${newStatus === "COMPLETED"
@@ -1012,7 +1016,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                 </div>
               )}
 
-              {/* 6-Field Metadata Grid */}
+              {/* Profile details and booked session schedule */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 pt-4 border-t border-neutral-100 text-xs">
                 <div>
                   <div className="text-[11px] text-body/60 font-medium">Email</div>
@@ -1057,6 +1061,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                     {selectedStudent.gender || "—"}
                   </div>
                 </div>
+                <StudentScheduleSummary schedule={selectedStudent.schedule || []} />
               </div>
             </div>
 

@@ -17,7 +17,7 @@ async function loadTeacherStudentsData(userId: string) {
     db.enrollment.findMany({
       where: { teacherId: userId },
       include: {
-        student: { select: { id: true, name: true, timezone: true } },
+        student: { select: { id: true, name: true } },
         course: { select: { title: true, sessionCount: true, instrument: true } },
         lessons: {
           where: { teacherId: userId },
@@ -31,7 +31,7 @@ async function loadTeacherStudentsData(userId: string) {
       where: { teacherId: userId, lessonSource: "TRIAL" },
       select: {
         studentId: true, status: true, startsAt: true, instrument: true,
-        student: { select: { id: true, name: true, timezone: true } },
+        student: { select: { id: true, name: true } },
       },
       orderBy: { startsAt: "desc" },
     }),
@@ -40,7 +40,7 @@ async function loadTeacherStudentsData(userId: string) {
 
 const getCachedTeacherStudentsData = unstable_cache(
   loadTeacherStudentsData,
-  ["teacher-students-data-v2"],
+  ["teacher-students-data-v3"],
   { revalidate: 30, tags: ["teacher-students", "student-enrollments", "teacher-lessons"] },
 );
 
@@ -59,12 +59,11 @@ export default async function TeacherStudentsPage() {
     studentMap.set(key, {
       studentId: enr.studentId,
       studentName: enr.student?.name || "Student",
-      studentTimezone: enr.student?.timezone || null,
       courseTitle: enr.course?.title || "Music Course",
       type: "COURSE",
       sessionsCompleted: enr.lessons.filter((lesson) => lesson.status === "COMPLETED").length,
       sessionsTotal: enr.course?.sessionCount || 0,
-      schedule: getStudentSessionSchedule(enr.lessons, enr.student?.timezone, now),
+      schedule: getStudentSessionSchedule(enr.lessons, null, now).map(({ ist, nextDateIst }) => ({ ist, nextDateIst })),
       instrument: enr.course?.instrument || "Music",
     });
   }
@@ -75,16 +74,15 @@ export default async function TeacherStudentsPage() {
       studentMap.set(key, {
         studentId: tl.studentId,
         studentName: tl.student?.name || "Student",
-        studentTimezone: tl.student?.timezone || null,
         courseTitle: "Free Trial Lesson",
         type: "TRIAL",
         sessionsCompleted: tl.status === "COMPLETED" ? 1 : 0,
         sessionsTotal: 1,
         schedule: getStudentSessionSchedule(
           trialLessons.filter((lesson) => lesson.studentId === tl.studentId),
-          tl.student?.timezone,
+          null,
           now,
-        ),
+        ).map(({ ist, nextDateIst }) => ({ ist, nextDateIst })),
         instrument: tl.instrument,
       });
     }

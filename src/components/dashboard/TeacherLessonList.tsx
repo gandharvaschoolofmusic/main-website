@@ -20,7 +20,6 @@ export interface TeacherDashboardLesson {
   durationMinutes: number;
   status: "SCHEDULED" | "COMPLETED" | "CANCELLED" | "RESCHEDULED";
   lessonSource?: "TRIAL" | "ENROLLMENT";
-  studentTimezone?: string;
   courseTitle?: string;
   groupRoomId?: string | null;
   formattedTime: string;
@@ -239,11 +238,6 @@ export function TeacherLessonList({
                               <h3 className="text-base font-bold text-heading mt-2">
                                 Student: {lesson.studentName}
                               </h3>
-                              {lesson.studentTimezone && (
-                                <p className="text-[11px] text-body-muted mt-0.5">
-                                  Student Timezone: <span className="text-body font-medium">{lesson.studentTimezone}</span>
-                                </p>
-                              )}
                             </div>
                             <LessonCountdown
                               startsAt={lesson.startsAt}

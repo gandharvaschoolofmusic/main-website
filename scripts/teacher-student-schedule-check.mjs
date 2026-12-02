@@ -54,6 +54,7 @@ const mocks = {
 const bundle = await build({
   stdin: { contents: `
     export {getStudentSessionSchedule} from './src/lib/student-session-schedule';
+    export {StudentScheduleSummary} from './src/components/admin/StudentScheduleSummary';
     export {TeacherStudentsList} from './src/components/dashboard/TeacherStudentsList';
     export {default as StudentsPage} from './src/app/teacher/dashboard/students/page';
     export {getTeacherResources,getTeacherAllottedStudents,getAdminAllStudents} from './src/actions/resources';
@@ -96,7 +97,12 @@ console.log("PASS weekday rollover, multiple days, deduplication, DST, reschedul
 const card = { studentId: "student", studentName: "Test Student", studentEmail: student.email, studentTimezone: student.timezone, courseTitle: "Piano", instrument: "Piano", type: "COURSE", sessionsCompleted: 0, sessionsTotal: 12, schedule: slots };
 const html = renderToStaticMarkup(React.createElement(api.TeacherStudentsList, { students: [card, { ...card, studentId: "trial", type: "TRIAL", schedule: [], sessionsTotal: 0 }], teacherId: "teacher" }));
 assert(html.includes("Thursday, 5:00 AM IST"));
-assert(html.includes("Wednesday, 4:30 PM"));
+assert(!html.includes("Wednesday, 4:30 PM"));
+assert(!html.includes(student.timezone));
+assert(!html.includes("Student time"));
+const adminHtml = renderToStaticMarkup(React.createElement(api.StudentScheduleSummary, { schedule: slots }));
+assert(adminHtml.includes("Thursday, 5:00 AM IST"));
+assert(adminHtml.includes("Wednesday, 4:30 PM"));
 assert(html.includes("No upcoming sessions booked"));
 assert(!html.includes(student.email));
 assert(!html.includes("NaN"));
@@ -105,11 +111,16 @@ const roster = page.props.children.at(-1).props.students;
 assert.equal(roster.length, 2);
 assert(roster.every(item => item.schedule.length === 1 && !("studentEmail" in item)));
 assert(!JSON.stringify(roster).includes(student.email));
+assert(!JSON.stringify(roster).includes(student.timezone));
+assert(roster.every(item => !("studentTimezone" in item) && item.schedule.every(slot => !("studentLocal" in slot))));
 for (const result of [await api.getTeacherResources(), await api.getTeacherAllottedStudents()]) {
   assert(!JSON.stringify(result).includes(student.email));
 }
-for (const { query } of state.queries) assert(!JSON.stringify(query).includes('"email":true'));
-console.log("PASS enrolled/trial roster and resource queries/payloads omit student email; cards display both timezones");
+for (const { query } of state.queries) {
+  assert(!JSON.stringify(query).includes('"email":true'));
+  assert(!JSON.stringify(query).includes('"timezone":true'));
+}
+console.log("PASS enrolled/trial roster and resource queries/payloads omit student email; teacher cards omit student time; admin schedule displays both timezones");
 
 const context = { params: Promise.resolve({ id: "lesson" }) };
 const request = { nextUrl: new URL("https://example.test/api/lessons/lesson/chat?download=1") };
