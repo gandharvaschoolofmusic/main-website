@@ -376,7 +376,6 @@ export async function getTeacherResources() {
             select: {
               id: true,
               name: true,
-              email: true,
               image: true,
             },
           },
@@ -398,7 +397,7 @@ export async function getTeacherResources() {
 export type AllottedStudentOption = {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   image?: string | null;
   courseTitle?: string | null;
   courseId?: string | null;
@@ -419,7 +418,6 @@ export async function getTeacherAllottedStudents(): Promise<AllottedStudentOptio
         select: {
           id: true,
           name: true,
-          email: true,
           image: true,
         },
       },
@@ -445,7 +443,6 @@ export async function getTeacherAllottedStudents(): Promise<AllottedStudentOptio
                 select: {
                   id: true,
                   name: true,
-                  email: true,
                   image: true,
                 },
               },
@@ -464,7 +461,6 @@ export async function getTeacherAllottedStudents(): Promise<AllottedStudentOptio
         select: {
           id: true,
           name: true,
-          email: true,
           image: true,
         },
       },
@@ -478,7 +474,6 @@ export async function getTeacherAllottedStudents(): Promise<AllottedStudentOptio
       studentsMap.set(enr.student.id, {
         id: enr.student.id,
         name: enr.student.name || "Enrolled Student",
-        email: enr.student.email,
         image: enr.student.image,
         courseTitle: enr.course.title,
         courseId: enr.course.id,
@@ -493,7 +488,6 @@ export async function getTeacherAllottedStudents(): Promise<AllottedStudentOptio
         studentsMap.set(enr.student.id, {
           id: enr.student.id,
           name: enr.student.name || "Course Student",
-          email: enr.student.email,
           image: enr.student.image,
           courseTitle: ct.course.title,
           courseId: ct.course.id,
@@ -508,7 +502,6 @@ export async function getTeacherAllottedStudents(): Promise<AllottedStudentOptio
       studentsMap.set(tl.student.id, {
         id: tl.student.id,
         name: tl.student.name || "Trial Student",
-        email: tl.student.email,
         image: tl.student.image,
         courseTitle: `Trial (${tl.instrument})`,
         courseId: null,

@@ -26,7 +26,6 @@ export interface TeacherDashboardLesson {
   formattedTime: string;
   timezoneAbbr: string;
   studentName: string;
-  studentEmail?: string;
   teacherJoinedAt?: string | null;
   studentJoinedAt?: string | null;
   cancelledBy?: string | null;

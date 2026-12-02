@@ -31,7 +31,6 @@ export default async function TeacherDashboardPage() {
             student: {
               select: {
                 name: true,
-                email: true,
                 timezone: true,
               },
             },
@@ -135,7 +134,6 @@ export default async function TeacherDashboardPage() {
         : "Date TBD",
       timezoneAbbr: isStartsValid ? getTimezoneAbbr(startsAtDate, user.timezone || "UTC") : "UTC",
       studentName: l.student?.name || "Student",
-      studentEmail: l.student?.email || "",
       teacherJoinedAt: isTeacherJoinedValid ? new Date(l.teacherJoinedAt).toISOString() : null,
       studentJoinedAt: isStudentJoinedValid ? new Date(l.studentJoinedAt).toISOString() : null,
       cancelledBy: l.cancelledBy,

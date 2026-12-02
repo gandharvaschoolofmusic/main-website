@@ -24,7 +24,6 @@ const getCachedTeacherResourcesData = unstable_cache(
                 select: {
                   id: true,
                   name: true,
-                  email: true,
                   image: true,
                 },
               },
@@ -43,7 +42,7 @@ const getCachedTeacherResourcesData = unstable_cache(
         where: { teacherId: userId },
         include: {
           student: {
-            select: { id: true, name: true, email: true, image: true },
+            select: { id: true, name: true, image: true },
           },
           course: {
             select: { id: true, title: true, instrument: true },
@@ -58,7 +57,7 @@ const getCachedTeacherResourcesData = unstable_cache(
               enrollments: {
                 include: {
                   student: {
-                    select: { id: true, name: true, email: true, image: true },
+                    select: { id: true, name: true, image: true },
                   },
                 },
               },
@@ -70,7 +69,7 @@ const getCachedTeacherResourcesData = unstable_cache(
         where: { teacherId: userId, lessonSource: "TRIAL" },
         include: {
           student: {
-            select: { id: true, name: true, email: true, image: true },
+            select: { id: true, name: true, image: true },
           },
         },
       }),
@@ -83,7 +82,6 @@ const getCachedTeacherResourcesData = unstable_cache(
         studentsMap.set(enr.student.id, {
           id: enr.student.id,
           name: enr.student.name || "Enrolled Student",
-          email: enr.student.email,
           image: enr.student.image,
           courseTitle: enr.course.title,
           courseId: enr.course.id,
@@ -98,7 +96,6 @@ const getCachedTeacherResourcesData = unstable_cache(
           studentsMap.set(enr.student.id, {
             id: enr.student.id,
             name: enr.student.name || "Course Student",
-            email: enr.student.email,
             image: enr.student.image,
             courseTitle: ct.course.title,
             courseId: ct.course.id,
@@ -113,7 +110,6 @@ const getCachedTeacherResourcesData = unstable_cache(
         studentsMap.set(tl.student.id, {
           id: tl.student.id,
           name: tl.student.name || "Trial Student",
-          email: tl.student.email,
           image: tl.student.image,
           courseTitle: "Trial Lesson",
           instrument: tl.instrument,
@@ -126,7 +122,7 @@ const getCachedTeacherResourcesData = unstable_cache(
       allottedStudents: Array.from(studentsMap.values()),
     };
   },
-  ["teacher-resources-data"],
+  ["teacher-resources-data-v2"],
   { revalidate: 30, tags: ["teacher-resources", "teacher-students"] }
 );
 
@@ -165,7 +161,6 @@ export default async function TeacherResourcesPage() {
       student: {
         id: s.student.id,
         name: s.student.name,
-        email: s.student.email,
         image: s.student.image,
       },
       course: s.course

@@ -4,25 +4,23 @@ import { useState, useEffect } from "react";
 import {
   Users,
   Search,
-  BookOpen,
   Calendar,
   FileText,
-  Clock,
   CheckCircle2,
   X,
   Save,
 } from "lucide-react";
+import type { StudentSessionSlot } from "@/lib/student-session-schedule";
 
 export interface StudentItem {
   studentId: string;
   studentName: string;
-  studentEmail: string;
-  studentTimezone: string;
+  studentTimezone: string | null;
   courseTitle: string;
   type: "COURSE" | "TRIAL";
   sessionsCompleted: number;
   sessionsTotal: number;
-  nextLessonFormatted: string | null;
+  schedule: StudentSessionSlot[];
   instrument: string;
 }
 
@@ -62,7 +60,6 @@ export function TeacherStudentsList({
   const filteredStudents = students.filter(
     (s) =>
       s.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      s.studentEmail.toLowerCase().includes(searchQuery.toLowerCase()) ||
       s.courseTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
       s.instrument.toLowerCase().includes(searchQuery.toLowerCase()),
   );
@@ -116,7 +113,7 @@ export function TeacherStudentsList({
 
             const progressPct = Math.min(
               100,
-              Math.round((s.sessionsCompleted / s.sessionsTotal) * 100),
+              s.sessionsTotal > 0 ? Math.round((s.sessionsCompleted / s.sessionsTotal) * 100) : 0,
             );
 
             return (
@@ -136,7 +133,7 @@ export function TeacherStudentsList({
                           {s.studentName}
                         </h4>
                         <p className="text-[11px] text-body">
-                          {s.studentEmail} &bull; {s.studentTimezone}
+                          {s.studentTimezone || "Student timezone not set"}
                         </p>
                       </div>
                     </div>
@@ -180,13 +177,18 @@ export function TeacherStudentsList({
                     </div>
                   </div>
 
-                  {/* Next Lesson Date */}
-                  <div className="flex items-center gap-2 text-xs text-body bg-neutral-50 px-3 py-2 rounded-lg border border-border-default/50">
-                    <Calendar className="w-3.5 h-3.5 text-primary" />
-                    <span>Next Scheduled:</span>
-                    <strong className="text-heading font-semibold">
-                      {s.nextLessonFormatted || "None booked yet"}
-                    </strong>
+                  <div className="text-xs text-body bg-neutral-50 px-3 py-3 rounded-lg space-y-3">
+                    <div className="flex items-center gap-2 font-semibold text-heading">
+                      <Calendar className="w-3.5 h-3.5 text-primary" />
+                      <span>Scheduled days & times</span>
+                    </div>
+                    {s.schedule.length ? s.schedule.map((slot) => (
+                      <div key={`${slot.ist}-${slot.studentLocal}`} className="space-y-1">
+                        <p className="font-semibold text-heading">{slot.ist}</p>
+                        <p>{slot.studentLocal ? `${slot.studentLocal} · Student time` : "Student timezone not set"}</p>
+                        <p className="text-[11px] text-body-muted">Next: {slot.nextDateIst} (IST)</p>
+                      </div>
+                    )) : <p>No upcoming sessions booked</p>}
                   </div>
                 </div>
 

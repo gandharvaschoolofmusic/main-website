@@ -58,7 +58,6 @@ export type TeacherResourceItem = {
     student: {
       id: string;
       name: string | null;
-      email: string;
       image: string | null;
     };
     course: {
@@ -324,7 +323,6 @@ export function TeacherResourcesClient({
                 student: {
                   id: sId,
                   name: studentObj?.name || "Student",
-                  email: studentObj?.email || "",
                   image: studentObj?.image || null,
                 },
                 course: studentObj?.courseId
@@ -1028,7 +1026,7 @@ export function TeacherResourcesClient({
                         {share.student.name || "Student"}
                       </p>
                       <p className="text-[10px] text-body-muted truncate">
-                        {share.course?.title || share.student.email}
+                        {share.course?.title || "Shared directly"}
                       </p>
                     </div>
                   </div>

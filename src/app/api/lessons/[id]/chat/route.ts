@@ -97,7 +97,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         teacherName: lesson.teacher?.name || "Teacher",
         teacherEmail: lesson.teacher?.email,
         studentName: lesson.student?.name || "Student",
-        studentEmail: lesson.student?.email,
+        studentEmail: session.user.role === "TEACHER" ? undefined : lesson.student?.email,
         teacherDurationSeconds: parsedAtt.totalTeacherDurationSeconds,
         studentDurationSeconds: parsedAtt.totalStudentDurationSeconds,
         overlapDurationSeconds: parsedAtt.overlapDurationSeconds,

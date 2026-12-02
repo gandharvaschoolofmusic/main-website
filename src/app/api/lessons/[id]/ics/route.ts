@@ -15,7 +15,7 @@ export async function GET(
       where: { id },
       include: {
         teacher: { select: { name: true, email: true } },
-        student: { select: { name: true, email: true } },
+        student: { select: { name: true, email: user.role !== "TEACHER" } },
       },
     });
 
@@ -34,7 +34,7 @@ export async function GET(
       teacherName: lesson.teacher.name || "Teacher",
       studentName: lesson.student.name || "Student",
       teacherEmail: lesson.teacher.email || undefined,
-      studentEmail: lesson.student.email || undefined,
+      studentEmail: user.role === "TEACHER" ? undefined : lesson.student.email || undefined,
     });
 
     return new NextResponse(icsContent, {

@@ -33,7 +33,6 @@ export default async function TeacherEarningsPage() {
                 student: {
                   select: {
                     name: true,
-                    email: true,
                   },
                 },
                 enrollment: {
@@ -73,7 +72,6 @@ export default async function TeacherEarningsPage() {
         "MMM d, yyyy 'at' h:mm a",
       ),
       studentName: l.student?.name || "Student",
-      studentEmail: l.student?.email || "",
       courseOrTrial:
         l.lessonSource === "TRIAL"
           ? "Free Trial Lesson"

@@ -24,7 +24,6 @@ export interface TeacherPayoutItem {
   trackingCode: string;
   dateFormatted: string;
   studentName: string;
-  studentEmail?: string;
   courseOrTrial: string;
   lessonSource: string | null;
   duration: string;

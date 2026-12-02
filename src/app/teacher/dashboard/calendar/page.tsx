@@ -52,7 +52,6 @@ const getCachedTeacherCalendarData = unstable_cache(
               student: {
                 select: {
                   name: true,
-                  email: true,
                 },
               },
             },
@@ -63,7 +62,7 @@ const getCachedTeacherCalendarData = unstable_cache(
       }),
     ]);
   },
-  ["teacher-calendar-data"],
+  ["teacher-calendar-data-v2"],
   { revalidate: 30, tags: ["teacher-calendar", "teacher-lessons"] }
 );
 
@@ -115,7 +114,6 @@ export default async function TeacherCalendarPage() {
               student: {
                 select: {
                   name: true,
-                  email: true,
                 },
               },
             },
@@ -189,7 +187,6 @@ export default async function TeacherCalendarPage() {
         : "TBD",
       registrations: (ev.registrations || []).map((r: any) => ({
         studentName: r.student?.name || "Student",
-        studentEmail: r.student?.email || "",
       })),
     };
   });

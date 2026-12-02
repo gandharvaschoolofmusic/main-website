@@ -49,7 +49,6 @@ export interface TeacherCalendarEventItem {
   formattedTime: string;
   registrations: {
     studentName: string;
-    studentEmail: string;
   }[];
 }
 
@@ -373,7 +372,6 @@ export function TeacherCalendarView({
                                 className="flex items-center justify-between text-[10px] px-2 py-1 rounded bg-white border border-accent/15"
                               >
                                 <span className="font-semibold text-heading truncate">{r.studentName}</span>
-                                <span className="text-body-muted text-[9px] truncate ml-1">{r.studentEmail}</span>
                               </div>
                             ))}
                           </div>

@@ -90,7 +90,7 @@ export default async function LessonPage({ params, searchParams }: LessonPagePro
     callerRole === "TEACHER" ? lesson.studentId : lesson.teacherId;
   const partner = await db.user.findUnique({
     where: { id: partnerId },
-    select: { name: true, email: true },
+    select: { name: true },
   });
 
   let partnerName: string;
