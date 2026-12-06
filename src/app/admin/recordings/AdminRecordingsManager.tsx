@@ -45,6 +45,7 @@ import {
 } from "@/actions/admin";
 
 export interface RecordingFileItem {
+  isDeleted?: boolean;
   id: string;
   lessonId: string;
   fileName: string;
@@ -111,6 +112,7 @@ export interface SessionLessonItem {
     isActive: boolean;
   }[];
   recordings: RecordingFileItem[];
+  deletedRecordingActivities?: RecordingFileItem[];
   chatLogs?: LessonChatMessageItem[];
 }
 
@@ -359,7 +361,7 @@ export function AdminRecordingsManager({
   const handleDeleteRecording = (recordingId: string) => {
     if (
       !confirm(
-        "Are you sure you want to permanently delete this session recording? This will remove the file from cloud storage and database.",
+        "Permanently delete this recording file? Room entry/exit timestamps and attendance details will be kept.",
       )
     ) {
       return;
@@ -375,6 +377,13 @@ export function AdminRecordingsManager({
             const updatedStudents = c.students.map((s) => {
               const updatedLessons = s.lessons.map((l) => ({
                 ...l,
+                deletedRecordingActivities: [
+                  ...(l.deletedRecordingActivities || []),
+                  ...l.recordings.filter(r => r.id === recordingId).map(r => ({
+                    ...r, isDeleted: true, fileUrl: "", fileId: null, fileSizeBytes: 0,
+                    fileName: "Recording deleted", storageBackend: "DELETED", durationSeconds: null,
+                  })),
+                ],
                 recordings: l.recordings.filter((r) => r.id !== recordingId),
               }));
               const totalRecs = updatedLessons.reduce((acc, l) => acc + l.recordings.length, 0);
@@ -1347,7 +1356,7 @@ export function AdminRecordingsManager({
           </div>
 
           {/* Recordings List for this particular session */}
-          {selectedSession.recordings.length === 0 ? (
+          {selectedSession.recordings.length === 0 && !selectedSession.deletedRecordingActivities?.length ? (
             <div className="p-12 rounded-2xl bg-white border border-primary/10 shadow-xs text-center space-y-4">
               <div className="w-14 h-14 rounded-2xl bg-primary/5 text-primary flex items-center justify-center mx-auto shadow-xs">
                 <Video className="w-7 h-7" />
@@ -1377,12 +1386,14 @@ export function AdminRecordingsManager({
                   Archived Session Recordings ({selectedSession.recordings.length})
                 </h3>
                 <span className="text-xs text-body-muted">
-                  Recording files with participant room timestamps
+                  Room timestamps are retained when a recording is deleted
                 </span>
               </div>
 
               <div className="space-y-6">
-                {selectedSession.recordings.map((recording, idx) => {
+                {[...selectedSession.recordings, ...(selectedSession.deletedRecordingActivities || []).filter(activity => !selectedSession.recordings.some(recording => recording.id === activity.id))]
+                  .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id.localeCompare(b.id))
+                  .map((recording, idx) => {
                   const isSyncing = syncingId === recording.id;
 
                   return (
@@ -1390,16 +1401,22 @@ export function AdminRecordingsManager({
                       key={recording.id}
                       className="group relative rounded-2xl bg-white border border-primary/10 shadow-xs hover:shadow-md hover:border-primary/25 transition-all overflow-hidden flex flex-col lg:flex-row"
                     >
-                      {/* Left: Video Preview & Actions (lg:w-7/12) */}
+                      {recording.isDeleted ? (
+                        <div className="lg:w-7/12 flex flex-col items-center justify-center gap-2 p-8 bg-neutral-50 text-center">
+                          <Video className="h-7 w-7 text-body-muted" />
+                          <h4 className="font-semibold text-heading">Recording deleted · Part {idx + 1}</h4>
+                          <p className="text-xs text-body">Room entry/exit timestamps and attendance details are retained.</p>
+                        </div>
+                      ) : (
                       <div className="lg:w-7/12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-primary/10">
                         <div>
-                          <button type="button" onClick={() => setPlayingRecording(recording)}
+                          <button type="button" onClick={() => setPlayingRecording({ ...recording, partNumber: idx + 1 })}
                             aria-label={`Play ${selectedSession.instrument}, part ${idx + 1}`}
                             className="group/cover relative isolate flex aspect-video w-full items-end overflow-hidden bg-[#241437] p-5 text-left text-white focus-visible:outline-primary sm:p-7">
                             <span aria-hidden="true" className="absolute inset-0 -z-10 bg-[url('/musical-background-with-piano-keys-space-text.webp')] bg-cover bg-center opacity-40"/>
                             <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-t from-[#21122f] via-[#21122f]/45 to-transparent"/>
                             <span className="flex w-full items-end justify-between gap-3">
-                              <span><span className="mb-2 block text-xs font-medium text-purple-100">Lesson recording · Part {recording.partNumber || idx + 1}</span>
+                              <span><span className="mb-2 block text-xs font-medium text-purple-100">Lesson recording · Part {idx + 1}</span>
                                 <span className="block text-2xl font-semibold tracking-tight sm:text-3xl">{selectedSession.instrument}</span>
                                 <span className="mt-2 flex items-center gap-1.5 text-sm text-stone-200"><Clock size={14}/>{formatDuration(recording.durationSeconds)}</span>
                               </span>
@@ -1426,7 +1443,7 @@ export function AdminRecordingsManager({
                             {/* Watch Button */}
                             <button
                               type="button"
-                              onClick={() => setPlayingRecording(recording)}
+                              onClick={() => setPlayingRecording({ ...recording, partNumber: idx + 1 })}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer"
                             >
                               <Play className="w-3 h-3 fill-current" />
@@ -1470,6 +1487,8 @@ export function AdminRecordingsManager({
                         </div>
                       </div>
 
+                      )}
+
                       {/* Right: Companion Room Timestamps Card Generated with the Recording (lg:w-5/12) */}
                       <div className="lg:w-5/12 p-5 bg-[#FAF9FD] flex flex-col justify-between space-y-4">
                         <div className="space-y-3">
@@ -1484,7 +1503,7 @@ export function AdminRecordingsManager({
                                   Room Entry &amp; Exit Timestamps
                                 </h4>
                                 <span className="text-[10px] text-body-muted font-mono block">
-                                  Part #{recording.partNumber || idx + 1} Activity Card
+                                  Part #{idx + 1} Activity Card
                                 </span>
                               </div>
                             </div>
@@ -1535,7 +1554,7 @@ export function AdminRecordingsManager({
                             <div className="flex items-center justify-between text-[11px] text-body-muted pt-1 border-t border-primary/5 font-mono">
                               <span>In-Room Duration:</span>
                               <span className="font-semibold text-heading">
-                                {formatSecondsToCompact(recording.teacherDurationSeconds || selectedSession.teacherDurationSeconds)}
+                                {formatSecondsToCompact(recording.teacherDurationSeconds ?? selectedSession.teacherDurationSeconds)}
                               </span>
                             </div>
                           </div>
@@ -1580,7 +1599,7 @@ export function AdminRecordingsManager({
                             <div className="flex items-center justify-between text-[11px] text-body-muted pt-1 border-t border-primary/5 font-mono">
                               <span>In-Room Duration:</span>
                               <span className="font-semibold text-heading">
-                                {formatSecondsToCompact(recording.studentDurationSeconds || selectedSession.studentDurationSeconds)}
+                                {formatSecondsToCompact(recording.studentDurationSeconds ?? selectedSession.studentDurationSeconds)}
                               </span>
                             </div>
                           </div>
@@ -1594,9 +1613,7 @@ export function AdminRecordingsManager({
                           </span>
                           <span className="font-bold text-primary">
                             {formatSecondsToCompact(
-                              recording.overlapDurationSeconds ||
-                                recording.durationSeconds ||
-                                selectedSession.overlapDurationSeconds
+                              recording.overlapDurationSeconds ?? selectedSession.overlapDurationSeconds
                             )}
                           </span>
                         </div>

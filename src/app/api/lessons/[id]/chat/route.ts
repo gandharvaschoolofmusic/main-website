@@ -278,7 +278,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     logger.error({ error }, "Error recording classroom chat message");
     return NextResponse.json(
-      { error: "Failed to record message" },
+      { error: "Failed to send message" },
       { status: 500 },
     );
   }

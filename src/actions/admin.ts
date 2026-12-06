@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { recordingActivitySnapshot } from "@/lib/recording-activity";
 import { enrollmentPaidMinor } from "@/lib/enrollment-payments";
 import { requireRole } from "@/lib/auth-helpers";
 import {
@@ -3570,6 +3571,12 @@ export async function deleteRecordingAdminAction(
       return { success: false, error: "Recording not found." };
     }
 
+    // Save attendance before deleting any media or its row. Abort deletion if this fails.
+    const activity = recordingActivitySnapshot(recording, recording.lesson);
+    await db.lessonRecordingActivity.upsert({
+      where: { id: recording.id }, create: activity, update: activity,
+    });
+
     // Delete from Supabase if stored there
     if (recording.fileId) {
       try {
@@ -3635,7 +3642,7 @@ export async function deleteRecordingAdminAction(
       });
     }
 
-    revalidateTag("admin-recordings", "max");
+    updateTag("admin-recordings");
     revalidateTag("admin-lessons", "max");
     revalidatePath("/admin/recordings");
     revalidatePath("/admin/lessons");

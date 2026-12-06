@@ -1,3 +1,4 @@
+import { formatRetainedRecordingActivity } from "@/lib/recording-activity";
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { Role } from "@prisma/client";
@@ -35,6 +36,7 @@ const getCachedCourseRecordingsData = unstable_cache(
             lessons: {
               include: {
                 teacher: { select: { id: true, name: true, email: true } },
+                recordingActivities: { orderBy: { createdAt: "asc" } },
                 recordings: {
                   orderBy: { createdAt: "asc" },
                 },
@@ -60,6 +62,7 @@ const getCachedCourseRecordingsData = unstable_cache(
           select: { id: true, name: true, email: true, image: true },
         },
         teacher: { select: { id: true, name: true, email: true } },
+        recordingActivities: { orderBy: { createdAt: "asc" } },
         recordings: {
           orderBy: { createdAt: "asc" },
         },
@@ -211,6 +214,7 @@ const getCachedCourseRecordingsData = unstable_cache(
             studentDurationSeconds: att.totalStudentDurationSeconds,
             overlapDurationSeconds: att.overlapDurationSeconds,
             recordings,
+            deletedRecordingActivities: l.recordingActivities.map(activity => formatRetainedRecordingActivity(activity, adminTimezone)),
             chatLogs: (l.chatLogs as any) || [],
           };
         });
@@ -409,6 +413,7 @@ const getCachedCourseRecordingsData = unstable_cache(
           studentDurationSeconds: att.totalStudentDurationSeconds,
           overlapDurationSeconds: att.overlapDurationSeconds,
           recordings,
+          deletedRecordingActivities: tl.recordingActivities.map(activity => formatRetainedRecordingActivity(activity, adminTimezone)),
           chatLogs: (tl.chatLogs as any) || [],
         };
 
@@ -441,7 +446,7 @@ const getCachedCourseRecordingsData = unstable_cache(
 
     return coursesList;
   },
-  ["admin-course-recordings-hierarchy-v5"],
+  ["admin-course-recordings-hierarchy-v6"],
   { revalidate: 30, tags: ["admin-recordings"] },
 );
 

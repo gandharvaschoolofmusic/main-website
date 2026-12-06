@@ -259,6 +259,7 @@ model Lesson {
   teacher                  User                @relation("TeacherLessons", fields: [teacherId], references: [id], onDelete: Cascade)
   teacherProfile           TeacherProfile      @relation(fields: [teacherProfileId], references: [id], onDelete: Cascade)
   recordings               LessonRecording[]
+  recordingActivities      LessonRecordingActivity[]
   trialRequest             TrialRequest?
   trialFeedback            TrialFeedback?
 
@@ -289,6 +290,20 @@ model LessonRecording {
   createdAt       DateTime @default(now()) @db.Timestamptz(6)
   lesson          Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   media            LessonRecordingMedia?
+
+  @@index([lessonId])
+}
+
+// Per-recording attendance survives deletion of the recording media.
+model LessonRecordingActivity {
+  id              String   @id
+  lessonId        String
+  createdAt       DateTime @db.Timestamptz(6)
+  teacherJoinedAt DateTime? @db.Timestamptz(6)
+  teacherLeftAt   DateTime? @db.Timestamptz(6)
+  studentJoinedAt DateTime? @db.Timestamptz(6)
+  studentLeftAt   DateTime? @db.Timestamptz(6)
+  lesson          Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([lessonId])
 }

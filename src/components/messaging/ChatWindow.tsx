@@ -209,17 +209,6 @@ export function ChatWindow({
         ref={messagesContainerRef}
         className="flex-1 overflow-y-auto px-4 py-4 space-y-1 relative"
       >
-        {/* Privacy notice */}
-        <div className="flex justify-center mb-4">
-          <div className="px-3 py-1.5 rounded-full bg-info-muted border border-info/20 flex items-center gap-1.5">
-            <Shield className="w-3 h-3 text-info" />
-            <span className="text-[10px] text-info font-medium">
-              Messages are monitored. Personal contact information is
-              automatically filtered.
-            </span>
-          </div>
-        </div>
-
         {groupedMessages.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="w-16 h-16 rounded-2xl bg-primary-subtle flex items-center justify-center mb-4">

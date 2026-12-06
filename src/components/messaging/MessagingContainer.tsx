@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { ConversationList } from "./ConversationList";
 import { ChatWindow } from "./ChatWindow";
-import { MessageSquare, Shield } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import {
   getOrCreateConversation,
   getMessages,
@@ -145,18 +145,6 @@ export function MessagingContainer({
               {callerRole === "TEACHER" ? "students" : "teachers"} securely.
               Discuss lessons, practice techniques, and your music journey.
             </p>
-
-            <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-success-muted border border-success/20">
-              <Shield className="w-4 h-4 text-success" />
-              <div>
-                <p className="text-xs font-bold text-success">
-                  Privacy Protected
-                </p>
-                <p className="text-[10px] text-success/80">
-                  Personal contact information is automatically filtered
-                </p>
-              </div>
-            </div>
 
             {isPending && (
               <div className="mt-6 flex items-center gap-2 text-body-muted">

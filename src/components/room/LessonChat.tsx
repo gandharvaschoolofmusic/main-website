@@ -197,7 +197,7 @@ export function LessonChat({
   return (
     <aside className="meet-panel meet-chat" aria-label="In-call messages">
       <header className="meet-panel-header"><h2>In-call messages</h2><RoomIconButton label="Close messages" onClick={onClose}><X/></RoomIconButton></header>
-      <div className="meet-chat-notice"><strong>Messages are visible to everyone in this call</strong>Messages are saved with the lesson for administration. Personal contact details and external links remain restricted.</div>
+      <div className="meet-chat-notice">Messages are visible to everyone in this call.</div>
       <div className="meet-chat-messages" role="log" aria-live="polite" aria-label="Messages">
         {chatMessages.length === 0 ? <p className="meet-chat-empty">Send a message to start the conversation.</p> : chatMessages.map((message, index) => (
           <article key={`${message.timestamp}-${index}`} className="meet-chat-message">
