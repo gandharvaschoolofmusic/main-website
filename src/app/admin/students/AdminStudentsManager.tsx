@@ -1,5 +1,7 @@
 "use client";
 
+import { useEnrollmentConfirmation } from "@/components/admin/EnrollmentConfirmation";
+
 import { useChatLogPreview } from "@/components/admin/ChatLogPreview";
 
 import { StudentTermsReview } from "@/components/admin/StudentTermsReview";
@@ -200,6 +202,7 @@ export function AdminStudentsManager({
   courses,
   teachers,
 }: AdminStudentsManagerProps) {
+  const { confirmEnrollment, enrollmentConfirmation } = useEnrollmentConfirmation();
   const router = useRouter();
   const [students, setStudents] = useState<StudentRecord[]>(initialStudents);
   const [selectedStudentId, setSelectedStudentId] = useState<string>(
@@ -627,6 +630,7 @@ export function AdminStudentsManager({
 
   return (
     <div className="space-y-6 pb-12 font-sans">
+      {enrollmentConfirmation}
       {chatLogPreview}
       {/* Toast Notification */}
       {toastMessage && (
@@ -2639,9 +2643,10 @@ export function AdminStudentsManager({
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const formData = new FormData(e.currentTarget);
+                if (!(await confirmEnrollment(selectedStudent.name))) return;
                 startTransition(async () => {
                   const res = await createStudentEnrollmentAction({
                     studentId: selectedStudent.id,

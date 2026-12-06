@@ -1,5 +1,7 @@
 "use client";
 
+import { useEnrollmentConfirmation } from "@/components/admin/EnrollmentConfirmation";
+
 import { isActiveTrialLead } from "@/lib/trial-lead-filters";
 
 import { useState, useTransition, useMemo, useEffect } from "react";
@@ -300,6 +302,7 @@ export function AdminTrialsManager({
   courses: CourseOption[];
   initialKpis: TrialCrmKpiStats;
 }) {
+  const { confirmEnrollment, enrollmentConfirmation } = useEnrollmentConfirmation();
   const router = useRouter();
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {
@@ -1060,9 +1063,11 @@ export function AdminTrialsManager({
   };
 
   // Step 3 Drawer: Save Changes button in Details tab
-  const handleDrawerSaveChanges = () => {
+  const handleDrawerSaveChanges = async () => {
     if (!drawerLead) return;
     if (drawerLead.status === TrialRequestStatus.NOT_CONVERTED) return;
+
+    if (drawerStatusSelection === "CONVERTED" && !drawerLead.isConverted && !(await confirmEnrollment(drawerLead.studentName))) return;
 
     const parsed = parseStudentNotes(drawerLead.studentNotes);
     parsed.plainNotes = drawerNotes;
@@ -1237,13 +1242,15 @@ export function AdminTrialsManager({
     });
   };
 
-  // 1-Click Convert to Enrolled Student (Directly converts and moves to Enrollment section)
-  const handleDirectConvert = (lead: AdminTrialRequestItem) => {
+  // Confirm before converting the lead and moving to Enrollment
+  const handleDirectConvert = async (lead: AdminTrialRequestItem) => {
     if (lead.status === TrialRequestStatus.NOT_CONVERTED) return;
     if (lead.isConverted) {
       router.push(`/admin/enrollments?studentId=${lead.studentId}&trialId=${lead.id}`);
       return;
     }
+
+    if (!(await confirmEnrollment(lead.studentName))) return;
 
     startTransition(async () => {
       const res = await convertTrialToEnrollmentAction({
@@ -1422,6 +1429,7 @@ export function AdminTrialsManager({
 
   return (
     <div className="space-y-6">
+      {enrollmentConfirmation}
       {/* Toast Notification */}
       {statusMessage && (
         <div
@@ -1993,7 +2001,7 @@ export function AdminTrialsManager({
                                   handleDirectConvert(req);
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-[#3C096C] hover:bg-[#2D0752] text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-2xs transition-all active:scale-95 cursor-pointer disabled:opacity-50"
-                                title="1-Click Convert to Enrolled Student"
+                                title="Convert to Enrolled Student"
                               >
                                 <span>Convert</span>
                                 <ArrowRight className="w-3 h-3" />

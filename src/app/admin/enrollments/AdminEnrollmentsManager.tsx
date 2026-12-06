@@ -1,5 +1,7 @@
 "use client";
 
+import { useEnrollmentConfirmation } from "@/components/admin/EnrollmentConfirmation";
+
 import { useState, useTransition, useEffect, useMemo } from "react";
 import { EnrollmentStatus, PaymentStatus, LessonStatus } from "@prisma/client";
 import { formatToIST, toISTInputString, fromISTInputToUtc } from "@/lib/timezone";
@@ -231,6 +233,7 @@ export function AdminEnrollmentsManager({
   initialTrialId,
   initialDirect,
 }: AdminEnrollmentsManagerProps) {
+  const { confirmEnrollment, enrollmentConfirmation } = useEnrollmentConfirmation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const paramEnrollmentId = searchParams.get("enrollmentId") || searchParams.get("schedule") || initialEnrollmentId || "";
@@ -902,10 +905,11 @@ export function AdminEnrollmentsManager({
   }).format(new Date());
 
   // ─── 0. HELPER: EXECUTE APPROVE OR ALLOT (WITH OPTIONAL SCHEDULED SLOTS) ───
-  const executeApproveOrAllot = (
+  const executeApproveOrAllot = async (
     ctx: PendingAllotScheduleContext,
     slots?: Array<{ startsAt: string; durationMinutes: number }>
   ) => {
+    if (!(await confirmEnrollment(ctx.studentName))) return;
     startTransition(async () => {
       const res = await adminApproveAndAllotCourseAction({
         requestId: ctx.request?.id || null,
@@ -1133,11 +1137,13 @@ export function AdminEnrollmentsManager({
   };
 
   // ─── 1. SAVE COMPREHENSIVE ENROLLMENT PLAN ────────────────────────────
-  const handleSaveEnrollment = (isDraft: boolean = false) => {
+  const handleSaveEnrollment = async (isDraft: boolean = false) => {
     if (!currentStudent || !currentCourse) {
       showToast("Please ensure student and course are selected.", "error");
       return;
     }
+
+    if (!activeEnrollment && !(await confirmEnrollment(currentStudent.name))) return;
 
     startTransition(async () => {
       const res = await saveFullEnrollmentPlanAction({
@@ -1369,6 +1375,7 @@ export function AdminEnrollmentsManager({
 
   return (
     <div className="space-y-6 pb-14 font-sans">
+      {enrollmentConfirmation}
       {/* Toast Notification */}
       {toastMessage && (
         <div
@@ -1930,7 +1937,7 @@ export function AdminEnrollmentsManager({
                   <div>
                     <label className="text-xs font-bold text-heading flex items-center gap-1.5">
                       <GraduationCap className="w-4 h-4 text-[#3C096C]" />
-                      <span>Enrolled Students</span>
+                      <span>{isDirectEnrolmentScoped ? "Selected student" : "Enrolled Students"}</span>
                     </label>
                   </div>
                   <span className="text-[11px] font-semibold text-purple-900 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200/70 self-start sm:self-auto font-numeric">
