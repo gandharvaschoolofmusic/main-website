@@ -1,4 +1,4 @@
-import policyContent from "@/content/student-terms.json";
+import { studentPolicyBody } from "@/lib/student-terms-content";
 
 import { requireRole } from "@/lib/auth-helpers";
 import { Role } from "@prisma/client";
@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { studentTermsVersion } from "@/lib/student-terms";
 import { StudentTermsAcceptance } from "@/components/dashboard/StudentTermsAcceptance";
 
-const policy: Array<{ type: string; text?: string; rows?: string[][] }> = policyContent;
+const policy: Array<{ type: string; text?: string; rows?: string[][] }> = studentPolicyBody;
 
 export const metadata = {
   title: "Terms & Conditions | Student Dashboard | Gandharva School of Music",
@@ -18,7 +18,7 @@ const headingId = (index: number) => `policy-section-${index}`;
 
 export default async function StudentTermsPage() {
   const user = await requireRole(Role.STUDENT);
-  const saved = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { studentTermsAcceptedAt: true } });
+  const saved = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { studentTermsAcceptedAt: true, studentMediaConsent: true, studentMediaConsentUpdatedAt: true } });
   return (
     <div className="space-y-6">
       <header className="space-y-2">
@@ -33,6 +33,7 @@ export default async function StudentTermsPage() {
           {policy.map((block, index) => block.text && isHeading(block.text) ? (
             <li key={index}><a className="text-primary underline-offset-4 hover:underline focus-visible:underline" href={`#${headingId(index)}`}>{block.text}</a></li>
           ) : null)}
+          <li><a className="text-primary underline-offset-4 hover:underline" href="#student-acknowledgement">Student / Parent–Guardian Acknowledgement</a></li>
         </ul>
       </nav>
 
@@ -57,7 +58,7 @@ export default async function StudentTermsPage() {
           })}
         </div>
       </article>
-      <StudentTermsAcceptance acceptedAt={saved.studentTermsAcceptedAt?.toISOString() || null} version={studentTermsVersion} />
+      <StudentTermsAcceptance acceptedAt={saved.studentTermsAcceptedAt?.toISOString() || null} version={studentTermsVersion} mediaConsent={saved.studentMediaConsent} mediaConsentUpdatedAt={saved.studentMediaConsentUpdatedAt?.toISOString() || null} />
     </div>
   );
 }

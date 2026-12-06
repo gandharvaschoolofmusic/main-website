@@ -65,6 +65,9 @@ export interface StudentRecord {
   customId?: string | null;
   termsAcceptedAt?: string | null;
   termsVersion?: string | null;
+  mediaConsent?: boolean | null;
+  mediaConsentUpdatedAt?: string | null;
+  mediaConsentVersion?: string | null;
   name: string;
   email: string;
   phone: string | null;
@@ -1092,7 +1095,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
             </div>
 
             {/* ─── TAB 1: OVERVIEW ─────────────────────────────────────── */}
-            {activeTab === "TERMS" && <StudentTermsReview key={selectedStudent.id} acceptedAt={selectedStudent.termsAcceptedAt} version={selectedStudent.termsVersion} />}
+            {activeTab === "TERMS" && <StudentTermsReview key={selectedStudent.id} acceptedAt={selectedStudent.termsAcceptedAt} version={selectedStudent.termsVersion} mediaConsent={selectedStudent.mediaConsent} mediaConsentUpdatedAt={selectedStudent.mediaConsentUpdatedAt} mediaConsentVersion={selectedStudent.mediaConsentVersion} />}
 
             {activeTab === "OVERVIEW" && (
               <div className="space-y-5 animate-in fade-in duration-200">

@@ -20,3 +20,22 @@ export async function acceptStudentTerms(version: string) {
   revalidatePath("/student/dashboard", "layout");
   return { acceptedAt: saved.studentTermsAcceptedAt!.toISOString() };
 }
+
+export async function saveStudentMediaConsent(version: string, consent: boolean) {
+  const user = await requireRole(Role.STUDENT);
+  if (version !== studentTermsVersion) throw new Error("The policy has changed. Refresh and read the latest version.");
+  if (typeof consent !== "boolean") throw new Error("Choose whether to give consent.");
+  const saved = await db.user.update({
+    where: { id: user.id, role: Role.STUDENT },
+    data: {
+      studentMediaConsent: consent,
+      studentMediaConsentUpdatedAt: new Date(),
+      studentMediaConsentVersion: version,
+    },
+    select: { studentMediaConsent: true, studentMediaConsentUpdatedAt: true },
+  });
+  updateTag("admin-students");
+  revalidatePath("/admin/students");
+  revalidatePath("/student/dashboard/terms");
+  return { consent: saved.studentMediaConsent!, updatedAt: saved.studentMediaConsentUpdatedAt!.toISOString() };
+}

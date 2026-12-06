@@ -1,6 +1,6 @@
 "use client";
 
-import { TermsAcceptanceIndicator } from "@/components/admin/TermsAcceptanceIndicator";
+import { TeacherTermsReview } from "@/components/admin/TeacherTermsReview";
 
 import { useState, useTransition, useEffect, useMemo } from "react";
 import { TeacherApprovalStatus } from "@prisma/client";
@@ -190,6 +190,7 @@ export function AdminTeachersManager({ initialTeachers, initialStatusFilter = "A
     | "PAYOUTS"
     | "DOSSIER"
     | "CHAT_LOGS"
+    | "TERMS"
   >("OVERVIEW");
 
   // Tab interactive sub-filters & state
@@ -799,7 +800,6 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                         <div className="text-[11px] text-body/70 truncate mt-0.5">
                           {primaryInst} · {teacher.country || "Not provided"}
                         </div>
-                        <div className="mt-1"><TermsAcceptanceIndicator acceptedAt={teacher.termsAcceptedAt} version={teacher.termsVersion} compact /></div>
                         <div className="mt-1">
                           <span
                             className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-semibold ${
@@ -847,7 +847,6 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                       <h2 className="font-serif text-xl sm:text-2xl font-bold text-heading">
                         {selectedTeacher.name}
                       </h2>
-                      <TermsAcceptanceIndicator acceptedAt={selectedTeacher.termsAcceptedAt} version={selectedTeacher.termsVersion} />
                       <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${selectedTeacher.upiId?.trim() ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}>{selectedTeacher.upiId?.trim() ? "UPI details added" : "UPI details missing"}</span>
                       <span
                         className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${
@@ -1027,6 +1026,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                 { id: "PAYOUTS", label: "Payout History" },
                 { id: "DOSSIER", label: "Accreditation Dossier" },
                 { id: "CHAT_LOGS", label: "Chat Logs" },
+                { id: "TERMS", label: "Terms & Conditions" },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -1046,6 +1046,8 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
             {/* ══════════════════════════════════════════════════════════════ */}
             {/* TAB 1: OVERVIEW                                                */}
             {/* ══════════════════════════════════════════════════════════════ */}
+            {activeTab === "TERMS" && <TeacherTermsReview key={selectedTeacher.id} acceptedAt={selectedTeacher.termsAcceptedAt} version={selectedTeacher.termsVersion} />}
+
             {activeTab === "OVERVIEW" && (
               <div className="space-y-5 animate-in fade-in duration-200">
                 {/* ─── 4 Executive Metric Cards Row ────────────────────────── */}

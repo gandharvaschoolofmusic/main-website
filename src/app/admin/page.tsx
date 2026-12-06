@@ -37,7 +37,7 @@ export const metadata = {
 // Minimizes load on remote Supabase PostgreSQL by 95% and guarantees < 50ms responses on navigation.
 const getCachedAdminOverviewData = unstable_cache(
   async () => {
-    return getResilientData("admin-overview-v6", async () => {
+    return getResilientData("admin-overview-v7", async () => {
       const now = new Date();
     const { start: startOfToday, endExclusive: startOfTomorrow } = getTimezoneDayBounds(now, IST_TIMEZONE);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -333,7 +333,7 @@ const getCachedAdminOverviewData = unstable_cache(
       return {
         id: l.id,
         time: `${timeStr} IST`,
-        title: `${l.instrument || "Vocal"} · ${l.enrollment?.course?.level || "Standard"}`,
+        title: `${l.instrument || "Vocal"} · ${l.lessonSource === "TRIAL" ? "Trial session" : l.enrollment?.course?.level || "Standard"}`,
         faculty: l.teacher?.name || "Faculty Instructor",
         student: l.student?.name || "Student",
         status,
@@ -495,7 +495,7 @@ const getCachedAdminOverviewData = unstable_cache(
     };
     });
   },
-  ["admin-overview-metrics-v6"],
+  ["admin-overview-metrics-v7"],
   {
     revalidate: 30,
     tags: ["admin-overview"],
@@ -569,7 +569,7 @@ export default async function AdminOverviewPage() {
 
   // Resilient fallback if overview has 0 active students (transient DB drop or uninitialized state)
   if (!data || data.kpis.activeStudents === 0) {
-    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v6");
+    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v7");
     if (fallback && fallback.kpis?.activeStudents > 0) {
       data = fallback;
     }

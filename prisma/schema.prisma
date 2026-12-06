@@ -35,6 +35,9 @@ model User {
   teacherTermsVersion     String?
   studentTermsAcceptedAt  DateTime?                 @db.Timestamptz(6)
   studentTermsVersion     String?
+  studentMediaConsent     Boolean?
+  studentMediaConsentUpdatedAt DateTime?             @db.Timestamptz(6)
+  studentMediaConsentVersion String?
   accounts                Account[]
   conversationsAsStudent  Conversation[]            @relation("ConversationStudent")
   conversationsAsTeacher  Conversation[]            @relation("ConversationTeacher")
