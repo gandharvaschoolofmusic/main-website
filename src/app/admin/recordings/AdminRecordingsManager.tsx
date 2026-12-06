@@ -1150,6 +1150,12 @@ export function AdminRecordingsManager({
               </div>
             </div>
 
+            {(!selectedSession.teacherJoinedAt || !selectedSession.studentJoinedAt) && selectedSession.recordings.length > 0 && (
+              <p className="rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                A recording is available, but some participant attendance timestamps were not captured. Recording duration does not establish when each person joined or left.
+              </p>
+            )}
+
             {/* Dual Pillars: Teacher and Student Attendance Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Teacher Pillar */}

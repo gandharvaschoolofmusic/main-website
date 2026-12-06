@@ -135,6 +135,7 @@ export async function recordParticipantJoin(params: {
     );
   } catch (err) {
     logger.warn({ err, lessonId, userId }, "Failed to record participant join");
+    throw err; // Let the browser/webhook retry instead of acknowledging a failed write.
   }
 }
 
@@ -213,6 +214,7 @@ export async function recordParticipantLeave(params: {
     );
   } catch (err) {
     logger.warn({ err, lessonId, userId }, "Failed to record participant exit");
+    throw err;
   }
 }
 

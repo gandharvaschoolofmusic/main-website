@@ -22,6 +22,7 @@ import { useLessonMicrophone } from "@/hooks/useLessonMicrophone";
 import { useLessonAudioPlayback } from "@/hooks/useLessonAudioPlayback";
 import { releaseAllMediaDevices } from "@/lib/media-devices";
 import { watchLessonVideo } from "@/lib/lesson-video-recovery";
+import { reportLessonJoin, reportLessonPresence } from "@/lib/lesson-attendance-reporter";
 import { MeetRoomUI } from "./MeetRoomUI";
 
 import { TurnTakingState } from "./TurnTakingControls";
@@ -63,6 +64,11 @@ export function LessonRoom(props: LessonRoomProps) {
   const isIntentionalLeaveRef = useRef(false);
   const [disconnectedError, setDisconnectedError] = useState<string | null>(null);
   const hasLeftRef = useRef(false);
+  const attendanceAbortRef = useRef<AbortController | null>(null);
+  const stopAttendance = useCallback(() => {
+    isIntentionalLeaveRef.current = true;
+    attendanceAbortRef.current?.abort();
+  }, []);
 
   const handleExplicitLeave = () => {
     if (hasLeftRef.current) return;
@@ -75,8 +81,29 @@ export function LessonRoom(props: LessonRoomProps) {
   // Keep callbacks stable: useLiveKitRoom reconnects whenever onError changes.
   const handleConnected = useCallback(() => {
     setDisconnectedError(null);
-    if (!lesson.companion) void fetch(`/api/lessons/${lesson.id}/join`, { method: "POST" }).catch(() => {});
-  }, [lesson.companion, lesson.id]);
+  }, []);
+  useEffect(() => {
+    if (lesson.companion) return;
+    const room = props.room;
+    const stop = () => { attendanceAbortRef.current?.abort(); attendanceAbortRef.current = null; };
+    const joined = () => {
+      stop();
+      if (isIntentionalLeaveRef.current) return;
+      attendanceAbortRef.current = new AbortController();
+      void reportLessonJoin(lesson.id, attendanceAbortRef.current.signal);
+    };
+    room.on(RoomEvent.Connected, joined);
+    room.on(RoomEvent.Reconnected, joined);
+    room.on(RoomEvent.Disconnected, stop);
+    // Also covers a room that connected before this effect subscribed.
+    if (room.state === "connected") joined();
+    return () => {
+      stop();
+      room.off(RoomEvent.Connected, joined);
+      room.off(RoomEvent.Reconnected, joined);
+      room.off(RoomEvent.Disconnected, stop);
+    };
+  }, [props.room, lesson.id, lesson.companion]);
   const handleDisconnected = useCallback((reason?: DisconnectReason) => {
     if (isIntentionalLeaveRef.current) return;
     console.warn("[LessonRoom] Disconnected", { reason, lessonId: lesson.id });
@@ -120,6 +147,7 @@ export function LessonRoom(props: LessonRoomProps) {
           lesson={lesson}
           initialConfig={initialConfig}
           onLeave={handleExplicitLeave}
+          onLeaving={stopAttendance}
         />
       </LiveKitRoom>
 
@@ -205,10 +233,12 @@ function LessonRoomContent({
   lesson,
   initialConfig,
   onLeave,
+  onLeaving,
 }: {
   lesson: LessonRoomProps["lesson"];
   initialConfig: LessonRoomProps["initialConfig"];
   onLeave: () => void;
+  onLeaving: () => void;
 }) {
   const room = useRoomContext();
 
@@ -478,6 +508,7 @@ function LessonRoomContent({
   // Window unload listener to guarantee camera & mic shut off immediately if tab or browser is closed
   useEffect(() => {
     const handleWindowUnload = () => {
+      onLeaving();
       try {
         if (lesson.companion) { /* Auxiliary devices do not close main-device attendance. */ } else if (navigator.sendBeacon) {
           navigator.sendBeacon(`/api/lessons/${lesson.id}/leave`);
@@ -559,17 +590,11 @@ function LessonRoomContent({
     if (isLeavingRef.current) return;
     isLeavingRef.current = true;
     setIsLeaving(true);
+    onLeaving();
     try {
       // 1. Record exit timestamp immediately
       try {
-        if (lesson.companion) { /* Main-device attendance remains active. */ } else if (typeof navigator !== "undefined" && navigator.sendBeacon) {
-          navigator.sendBeacon(`/api/lessons/${lesson.id}/leave`);
-        } else {
-          fetch(`/api/lessons/${lesson.id}/leave`, {
-            method: "POST",
-            keepalive: true,
-          }).catch(() => {});
-        }
+        if (!lesson.companion) void reportLessonPresence(lesson.id, "leave", new AbortController().signal);
       } catch {}
 
       // Finalize the recorder before stopping its inputs. Release capture immediately,
