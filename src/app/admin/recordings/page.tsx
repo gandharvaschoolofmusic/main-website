@@ -26,7 +26,7 @@ export const metadata = {
 const getCachedCourseRecordingsData = unstable_cache(
   async (adminTimezone: string = "Asia/Kolkata"): Promise<CourseGroupItem[]> => {
     // 1. Fetch courses with enrollments, lessons, and recordings
-    const dbCourses = await db.course.findMany({
+    const [dbCourses, dbTrialLessons] = await Promise.all([db.course.findMany({
       include: {
         enrollments: {
           include: {
@@ -34,6 +34,7 @@ const getCachedCourseRecordingsData = unstable_cache(
               select: { id: true, name: true, email: true, image: true },
             },
             lessons: {
+              omit: { chatLogs: true },
               include: {
                 teacher: { select: { id: true, name: true, email: true } },
                 recordingActivities: { orderBy: { createdAt: "asc" } },
@@ -47,10 +48,11 @@ const getCachedCourseRecordingsData = unstable_cache(
         },
       },
       orderBy: { title: "asc" },
-    });
+    }),
 
-    // 2. Fetch individual trial lessons
-    const dbTrialLessons = await db.lesson.findMany({
+    // 2. Fetch independent trial lessons concurrently. Transcripts load on demand.
+    db.lesson.findMany({
+      omit: { chatLogs: true },
       where: {
         OR: [
           { enrollmentId: null },
@@ -68,7 +70,7 @@ const getCachedCourseRecordingsData = unstable_cache(
         },
       },
       orderBy: { startsAt: "desc" },
-    });
+    })]);
 
     const coursesList: CourseGroupItem[] = [];
 
@@ -215,7 +217,6 @@ const getCachedCourseRecordingsData = unstable_cache(
             overlapDurationSeconds: att.overlapDurationSeconds,
             recordings,
             deletedRecordingActivities: l.recordingActivities.map(activity => formatRetainedRecordingActivity(activity, adminTimezone)),
-            chatLogs: (l.chatLogs as any) || [],
           };
         });
 
@@ -414,7 +415,6 @@ const getCachedCourseRecordingsData = unstable_cache(
           overlapDurationSeconds: att.overlapDurationSeconds,
           recordings,
           deletedRecordingActivities: tl.recordingActivities.map(activity => formatRetainedRecordingActivity(activity, adminTimezone)),
-          chatLogs: (tl.chatLogs as any) || [],
         };
 
         studentEntry.lessons.push(sessionItem);
@@ -446,7 +446,7 @@ const getCachedCourseRecordingsData = unstable_cache(
 
     return coursesList;
   },
-  ["admin-course-recordings-hierarchy-v6"],
+  ["admin-course-recordings-hierarchy-v7"],
   { revalidate: 30, tags: ["admin-recordings"] },
 );
 

@@ -19,6 +19,15 @@ try {
     try { await fetch(base + "/favicon.ico"); ready = true; break; } catch { await new Promise(resolve => setTimeout(resolve, 100)); }
   }
   assert(ready, "Production server did not start: " + log);
+  for (const route of ["/admin", "/student/dashboard", "/teacher/dashboard", "/lesson/test"]) {
+    const response = await fetch(base + route, { redirect: "manual" });
+    assert([302, 303, 307, 308].includes(response.status), `${route} must reject anonymous access`);
+    assert.match(response.headers.get("location"), /\/login/);
+  }
+  const notifications = await fetch(base + "/api/notifications");
+  assert.equal(notifications.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await notifications.json(), { notifications: [], unreadCount: 0 });
+  console.log("PASS protected routes redirect anonymous visitors and notification data is not publicly cached");
   const descriptions = new Set();
   for (const route of ["/", "/company", "/courses", "/courses/piano", "/courses/acoustic-guitar", "/book-trial", "/contact-us", "/blog", "/login", "/signup", "/forgot-password", "/reset-password", "/thank-you"]) {
     const response = await fetch(base + route, { headers: { "User-Agent": "Googlebot" }, signal: AbortSignal.timeout(60000) });

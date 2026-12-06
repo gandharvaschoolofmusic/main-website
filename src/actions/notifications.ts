@@ -184,9 +184,12 @@ function normalizeNotificationLinks<T extends { link: string | null }>(notificat
 export async function getNotificationSnapshot() {
   const session = await auth();
   if (!session?.user?.id) return { notifications: [], unreadCount: 0 };
-  const notifications = await loadUserNotifications(session.user.id, session.user.role, 25);
-  const unreadCount = await db.notification.count({ where: { userId: session.user.id, isRead: false } });
-  return { notifications, unreadCount };
+  const [notifications, unreadCount] = await Promise.all([
+    loadUserNotifications(session.user.id, session.user.role, 25),
+    db.notification.count({ where: { userId: session.user.id, isRead: false } }),
+  ]);
+  // An empty inbox may be seeded by loadUserNotifications while count runs.
+  return { notifications, unreadCount: Math.max(unreadCount, notifications.filter(item => !item.isRead).length) };
 }
 
 // ─── Unread count ────────────────────────────────────────────────────────────

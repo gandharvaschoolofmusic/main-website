@@ -65,6 +65,7 @@ const getCachedAdminStudentsData = unstable_cache(
             orderBy: { startedAt: "desc" },
           },
           lessonsAsStudent: {
+            omit: { attendanceLogs: true, chatLogs: true },
             include: {
               teacher: {
                 select: { name: true },

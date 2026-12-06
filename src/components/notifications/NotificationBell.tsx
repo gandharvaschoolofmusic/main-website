@@ -22,7 +22,6 @@ import {
   LifeBuoy,
 } from "lucide-react";
 import {
-  getNotificationSnapshot,
   markNotificationRead,
   markAllNotificationsRead,
   deleteNotification,
@@ -148,7 +147,11 @@ export function NotificationBell({ userRole }: { userRole?: string }) {
   // Share in-flight reads between opening the bell and background polling.
   const loadNotifications = () => {
     if (notificationRequest.current) return notificationRequest.current;
-    const request = getNotificationSnapshot().then(({ notifications: list, unreadCount: count }) => {
+    const request = fetch("/api/notifications", { cache: "no-store", signal: AbortSignal.timeout(15_000) })
+      .then(response => {
+        if (!response.ok) throw new Error("Notifications unavailable");
+        return response.json();
+      }).then(({ notifications: list, unreadCount: count }) => {
       setNotifications(list as NotificationItem[]);
       setUnreadCount(count);
     }).catch(() => {

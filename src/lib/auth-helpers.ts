@@ -43,20 +43,8 @@ export const getCurrentUser = cache(async () => {
       return null;
     }
 
-    // Check if an admin's device session has been revoked
-    if (session.user.role === Role.ADMIN && session.user.sessionId) {
-      try {
-        const revokedSession = await db.adminDeviceSession.findUnique({
-          where: { sessionId: session.user.sessionId },
-          select: { isRevoked: true },
-        });
-        if (revokedSession?.isRevoked) {
-          return null;
-        }
-      } catch {
-        // Fall through on transient DB read error
-      }
-    }
+    // Server auth's validateSessionJwt already checks admin revocation on every
+    // request. Do not repeat that same remote read before fetching the user.
 
     try {
       const dbUser = await getDbUser(session.user.id);

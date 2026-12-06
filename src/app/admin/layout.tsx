@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth-helpers";
 import { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { AdminSidebar } from "@/components/dashboard/AdminSidebar";
 import { syncAdminDeviceSession } from "@/lib/admin-device-session";
 import { AdminSessionMonitor } from "@/components/auth/AdminSessionMonitor";
@@ -31,18 +32,19 @@ export default async function AdminPortalLayout({
 
   // Record or touch active device session for security audit & session management
   if (user.sessionId) {
+    const sessionId = user.sessionId;
     try {
       const headerList = await headers();
       const userAgent = headerList.get("user-agent");
       const ip = headerList.get("x-forwarded-for") || headerList.get("x-real-ip");
       const country = headerList.get("x-vercel-ip-country") || headerList.get("cf-ipcountry");
-      await syncAdminDeviceSession({
+      after(() => syncAdminDeviceSession({
         userId: user.id,
-        sessionId: user.sessionId,
+        sessionId,
         userAgent,
         ip,
         country,
-      });
+      }).then(() => undefined));
     } catch (err) {
       // Non-blocking session touch
     }

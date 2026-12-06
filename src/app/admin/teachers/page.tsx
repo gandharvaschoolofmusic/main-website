@@ -24,6 +24,7 @@ const getCachedAdminTeachersData = unstable_cache(
         teacherProfile: {
           include: {
             lessonsAsTeacher: {
+              omit: { attendanceLogs: true, chatLogs: true },
               include: {
                 student: {
                   select: { id: true, name: true, email: true, phone: true },

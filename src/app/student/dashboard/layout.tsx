@@ -1,9 +1,9 @@
 import { getCurrentUser } from "@/lib/auth-helpers";
 import { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
-import { ProfileCompletionPopup } from "@/components/dashboard/ProfileCompletionPopup";
+import { Suspense } from "react";
+import { ProfileCompletionReminder } from "@/components/dashboard/ProfileCompletionReminder";
 
 export const dynamic = "force-dynamic";
 
@@ -22,32 +22,6 @@ export default async function StudentDashboardLayout({
     redirect("/dashboard");
   }
 
-  // Check student profile completeness
-  let profileData: {
-    country: string | null;
-    age: number | null;
-    gender: string | null;
-    guardianName: string | null;
-    guardianPhone: string | null;
-    address: string | null;
-  } | null = null;
-
-  try {
-    profileData = await db.user.findUnique({
-      where: { id: user.id },
-      select: {
-        country: true,
-        age: true,
-        gender: true,
-        guardianName: true,
-        guardianPhone: true,
-        address: true,
-      },
-    });
-  } catch (err) {
-    console.warn("Could not query student profile completeness:", err);
-  }
-
   return (
     <div className="flex flex-col sm:flex-row min-h-[calc(100vh-4rem)] bg-gradient-to-b from-bg via-bg-alt/15 to-bg text-heading">
       <DashboardSidebar
@@ -61,22 +35,7 @@ export default async function StudentDashboardLayout({
         <div className="max-w-6xl mx-auto space-y-6">{children}</div>
       </main>
 
-      {/* Sleek Apple-style side popup to complete student profile if incomplete */}
-      {profileData && (
-        <ProfileCompletionPopup
-          user={{
-            id: user.id,
-            name: user.name,
-            email: user.email,
-            country: profileData.country,
-            age: profileData.age,
-            gender: profileData.gender,
-            guardianName: profileData.guardianName,
-            guardianPhone: profileData.guardianPhone,
-            address: profileData.address,
-          }}
-        />
-      )}
+      <Suspense fallback={null}><ProfileCompletionReminder userId={user.id} role="student" /></Suspense>
     </div>
   );
 }

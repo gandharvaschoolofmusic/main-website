@@ -5,13 +5,16 @@ export default NextAuth(authConfig).auth;
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except for:
-     * - api routes
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico, public images, etc.
-     */
-    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Only routes with authentication/redirect rules need session middleware.
+    // Public pages and media (including AVIF, fonts and audio) bypass this hop.
+    "/admin/:path*",
+    "/teacher/:path*",
+    "/student/:path*",
+    "/lesson/:path*",
+    "/dashboard/:path*",
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/reset-password",
   ],
 };

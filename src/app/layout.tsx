@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { DM_Sans, Vidaloka } from "next/font/google";
 import "./globals.css";
 
@@ -50,6 +51,7 @@ export const metadata: Metadata = {
 };
 
 import { Navbar } from "@/components/layout/Navbar";
+import { NavbarFallback } from "@/components/layout/NavbarFallback";
 import SiteChrome from "@/components/SiteChrome";
 import { MetaPixel } from "@/components/MetaPixel";
 import { getServerCurrency } from "@/lib/currency-server";
@@ -84,7 +86,7 @@ export default async function RootLayout({
       >
         <CurrencyProvider initialCurrency={initialCurrency}>
           <MetaPixel id={pixelId} />
-          <Navbar />
+          <Suspense fallback={<NavbarFallback />}><Navbar /></Suspense>
           <SiteChrome>
             <main>{children}</main>
           </SiteChrome>

@@ -2,8 +2,8 @@ import { getCurrentUser } from "@/lib/auth-helpers";
 import { Role } from "@prisma/client";
 import { redirect } from "next/navigation";
 import { TeacherSidebar } from "@/components/dashboard/TeacherSidebar";
-import { db } from "@/lib/db";
-import { ProfileCompletionPopup } from "@/components/dashboard/ProfileCompletionPopup";
+import { Suspense } from "react";
+import { ProfileCompletionReminder } from "@/components/dashboard/ProfileCompletionReminder";
 
 export const metadata = {
   title: "Teacher Studio | Gandharva School of Music",
@@ -27,11 +27,6 @@ export default async function TeacherDashboardLayout({
     redirect("/dashboard");
   }
 
-  const profile = await db.teacherProfile.findUnique({
-    where: { userId: user.id },
-    select: { bio: true, instruments: true, languages: true, upiId: true },
-  });
-
   return (
     <div className="flex flex-col sm:flex-row min-h-[calc(100vh-4rem)] bg-gradient-to-b from-bg via-bg-alt/15 to-bg text-heading">
       <TeacherSidebar
@@ -42,7 +37,7 @@ export default async function TeacherDashboardLayout({
       <main className="flex-1 overflow-y-auto px-4 py-6 md:p-8 min-w-0">
         <div className="max-w-6xl mx-auto space-y-6">{children}</div>
       </main>
-      <ProfileCompletionPopup role="teacher" user={{ id: user.id, ...profile }} />
+      <Suspense fallback={null}><ProfileCompletionReminder userId={user.id} role="teacher" /></Suspense>
     </div>
   );
 }

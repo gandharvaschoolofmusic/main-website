@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
-const POOL_VERSION = 7;
+const POOL_VERSION = 8;
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -50,15 +50,15 @@ if (
 globalForPrisma.poolVersion = POOL_VERSION;
 globalForPrisma.connectionString = connectionString;
 
-// Transaction mode pooler (port 6543) with max: 15 connections per serverless instance
-// Extended idleTimeoutMillis to 5 minutes so connections remain hot and avoid repeated 400ms TCP/TLS handshakes
+// Retain idle connections across the portal's 25–30 second polling interval.
+// A 15-second idle timeout discarded the pool between polls and forced new TLS handshakes.
 const pool =
   globalForPrisma.pool ??
   new Pool({
     connectionString,
     ssl: isSupabaseOrSsl ? { rejectUnauthorized: false } : undefined,
     max: 25,
-    idleTimeoutMillis: 15000,
+    idleTimeoutMillis: 60000,
     connectionTimeoutMillis: 15000,
     keepAlive: true,
     keepAliveInitialDelayMillis: 3000,
