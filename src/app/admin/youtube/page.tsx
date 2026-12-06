@@ -3,7 +3,8 @@ import { requireRole } from "@/lib/auth-helpers";
 import { getAdminPlaylistStudents, type PlaylistFilter } from "@/lib/admin-youtube";
 import { AdminYoutubeManager } from "./AdminYoutubeManager";
 
-export const metadata = { title: "YouTube Playlists | Admin | Gandharva" };
+export const metadata = {
+  description: "Manage student learning playlists, find missing assignments and review YouTube course links in the Gandharva admin portal.", title: "YouTube Playlists | Admin | Gandharva" };
 
 export default async function AdminYoutubePage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; page?: string }> }) {
   await requireRole(Role.ADMIN);

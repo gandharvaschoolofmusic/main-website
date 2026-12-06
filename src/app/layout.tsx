@@ -21,8 +21,6 @@ export const metadata: Metadata = {
     default: "Gandharva School of Music: Live 1:1 Online Music & Dance Classes",
     template: "%s | Gandharva School of Music",
   },
-  description:
-    "Learn music and dance online with Gandharva School of Music's personalized 1:1 classes. Explore instruments, classical & western vocals, and dance with accredited maestros.",
   keywords: [
     "Gandharva School of Music",
     "online music classes",

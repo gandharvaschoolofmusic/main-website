@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       ? lesson.chatLogs
       : []) as unknown as LessonChatMessageItem[];
 
-    if (isDownload) {
+    if (isDownload || searchParams.get("preview") === "1") {
       const adminTimezone = "Asia/Kolkata";
       const trackingCode = getLessonTrackingId(lesson);
 
@@ -114,7 +114,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         status: 200,
         headers: {
           "Content-Type": "text/plain; charset=utf-8",
-          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Content-Disposition": isDownload ? `attachment; filename="${filename}"` : "inline",
+          "Cache-Control": "private, no-store",
         },
       });
     }

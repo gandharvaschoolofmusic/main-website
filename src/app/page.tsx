@@ -1,3 +1,7 @@
+export const metadata = {
+  description: "Learn music and dance with live 1:1 online classes at Gandharva School of Music. Explore vocals, instruments and dance, and book a free trial.",
+};
+
 import Image from "next/image";
 import Link from "next/link";
 import { HeroSlider } from "@/components/home/HeroSlider";

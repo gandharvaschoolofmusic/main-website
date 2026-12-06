@@ -6,7 +6,7 @@ import React from "react";
 export const metadata: Metadata = {
   title: "Company | Gandharva School Of Music",
   description:
-    "Gandharva: Revolutionizing Online Music Education — A Premier International School for Performing Arts. Discover curated curriculums, certified instructors, and personalized musical journeys.",
+    "Meet Gandharva School of Music and discover our approach to live online music and dance education, experienced faculty and personalised learning.",
   alternates: {
     canonical: "/company/",
   },

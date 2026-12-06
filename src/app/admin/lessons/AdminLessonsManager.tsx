@@ -1,5 +1,7 @@
 "use client";
 
+import { useChatLogPreview } from "@/components/admin/ChatLogPreview";
+
 import { useState, useEffect, useTransition, useMemo } from "react";
 import { LessonStatus, LessonSource } from "@prisma/client";
 import { cancelLessonAdminAction, updateLessonDateTimeAdminAction } from "@/actions/admin";
@@ -51,6 +53,7 @@ export function AdminLessonsManager({
   initialLessons: AdminLessonItem[];
   adminTimezone?: string;
 }) {
+  const { openChatLog, chatLogPreview } = useChatLogPreview();
   const [lessons, setLessons] = useState<AdminLessonItem[]>(initialLessons);
 
   // Line 1 Timeline Tab: All | Upcoming Sessions | Past Sessions
@@ -245,6 +248,7 @@ export function AdminLessonsManager({
 
   return (
     <div className="space-y-5">
+      {chatLogPreview}
       {/* Toast Alert */}
       {toast && (
         <div
@@ -695,14 +699,14 @@ export function AdminLessonsManager({
                               <ExternalLink className="w-3.5 h-3.5" />
                             </Link>
 
-                            <a
-                              href={`/api/lessons/${l.id}/chat?download=1`}
-                              download
+                            <button
+                              type="button"
+                              onClick={() => openChatLog(`/api/lessons/${encodeURIComponent(l.id)}/chat?preview=1`)}
                               className="p-1.5 rounded-lg bg-bg-alt/40 text-primary hover:bg-primary hover:text-white transition-all active:scale-95 shadow-2xs"
-                              title="Download Classroom Chatlog (with timestamps)"
+                              title="Preview Classroom Chatlog (with timestamps)"
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
-                            </a>
+                            </button>
 
                             {(l.status === "SCHEDULED" || l.status === "RESCHEDULED") && (
                               <button

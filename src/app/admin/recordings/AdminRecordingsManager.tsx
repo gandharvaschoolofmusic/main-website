@@ -1,5 +1,7 @@
 "use client";
 
+import { useChatLogPreview } from "@/components/admin/ChatLogPreview";
+
 import { fileDownloadHref } from "@/lib/download";
 import { useState, useTransition, useMemo, useEffect, useCallback } from "react";
 import { RecordingDialog } from "./RecordingDialog";
@@ -35,7 +37,6 @@ import {
   MessageSquare,
 } from "lucide-react";
 import {
-  triggerDownload,
   type LessonChatMessageItem,
 } from "@/lib/chatlog";
 import {
@@ -418,26 +419,14 @@ export function AdminRecordingsManager({
     });
   };
 
-  const [downloadingChatlog, setDownloadingChatlog] = useState(false);
-  const handleDownloadChatlog = useCallback(async (session: SessionLessonItem) => {
-    setDownloadingChatlog(true);
-    try {
-      // Fetch the current archive, not the snapshot loaded when this page opened.
-      const response = await fetch(`/api/lessons/${encodeURIComponent(session.id)}/chat?download=1`, {
-        cache: "no-store", signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) throw new Error("Could not retrieve the chat log. Please try again.");
-      const dateSlug = session.startsAt ? session.startsAt.slice(0, 10) : "session";
-      triggerDownload(`Chatlog_${session.trackingCode || session.id}_${dateSlug}.txt`, await response.text());
-    } catch (error) {
-      alert(error instanceof Error ? error.message : "Could not download the chat log.");
-    } finally {
-      setDownloadingChatlog(false);
-    }
-  }, []);
+  const { openChatLog, chatLogPreview } = useChatLogPreview();
+  const handlePreviewChatlog = (session: SessionLessonItem) => {
+    openChatLog(`/api/lessons/${encodeURIComponent(session.id)}/chat?preview=1`);
+  };
 
   return (
     <div className="space-y-6">
+      {chatLogPreview}
       {/* ─── Apple Design: Step Indicator & Breadcrumb Bar ───────────────── */}
       <div className="rounded-2xl border border-primary/10 bg-white p-4 shadow-xs space-y-3">
         {/* Step Indicator Pills */}
@@ -1074,14 +1063,12 @@ export function AdminRecordingsManager({
             <div className="flex items-center gap-3 shrink-0 flex-wrap sm:flex-nowrap justify-between sm:justify-end">
               <button
                 type="button"
-                disabled={downloadingChatlog}
-                onClick={() => void handleDownloadChatlog(selectedSession)}
+                onClick={() => handlePreviewChatlog(selectedSession)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-primary/10 hover:bg-primary/20 text-primary transition-all cursor-pointer shadow-2xs active:scale-95"
-                title="Download classroom chatlog transcript with timestamps"
+                title="Preview classroom chatlog transcript with timestamps"
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span>Download Chatlog</span>
-                <Download className="w-3.5 h-3.5 ml-0.5 text-primary/80" />
+                <span>Preview Chatlog</span>
               </button>
               <div className="text-right">
                 <div className="text-xs font-semibold text-heading">
@@ -1121,14 +1108,12 @@ export function AdminRecordingsManager({
               <div className="flex items-center gap-2.5 flex-wrap">
                 <button
                   type="button"
-                  disabled={downloadingChatlog}
-                onClick={() => void handleDownloadChatlog(selectedSession)}
+                  onClick={() => handlePreviewChatlog(selectedSession)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-primary/10 hover:bg-primary/20 text-primary transition-all cursor-pointer shadow-2xs active:scale-95"
-                  title="Download complete session chatlog and attendance transcript with timestamps"
+                  title="Preview complete session chatlog and attendance transcript with timestamps"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Download Chatlog</span>
-                  <Download className="w-3.5 h-3.5 ml-0.5 text-primary/80" />
+                  <span>Preview Chatlog</span>
                 </button>
 
                 {selectedSession.formattedTeacherJoined && selectedSession.formattedStudentJoined ? (

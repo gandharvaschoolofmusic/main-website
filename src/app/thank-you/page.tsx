@@ -1,3 +1,7 @@
+export const metadata = {
+  description: "Your trial class request has been received. The Gandharva team will contact you to confirm your teacher and session details.",
+};
+
 import React from "react";
 
 function page() {

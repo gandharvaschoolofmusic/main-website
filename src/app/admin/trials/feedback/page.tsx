@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { formatInViewerTimezone } from "@/lib/timezone";
 import { AdminTrialFeedbackList } from "./AdminTrialFeedbackList";
 
-export const metadata = { title: "Trial Feedback | Admin Portal | Gandharva School of Music" };
+export const metadata = {
+  description: "Review teachers’ trial assessments, student levels, suggested courses and interest in continuing after a trial lesson.", title: "Trial Feedback | Admin Portal | Gandharva School of Music" };
 
 export default async function AdminTrialFeedbackPage() {
   // Authorize before reading any assessment. Students and teachers cannot access this list.

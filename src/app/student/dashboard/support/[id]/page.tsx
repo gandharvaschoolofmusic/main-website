@@ -1,3 +1,7 @@
+export const metadata = {
+  description: "View your student support request and replies from the Gandharva team about your lessons, payments or account.",
+};
+
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";

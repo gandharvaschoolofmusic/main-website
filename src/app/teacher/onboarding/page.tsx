@@ -1,3 +1,7 @@
+export const metadata = {
+  description: "Complete your Gandharva faculty profile, teaching preferences and availability to prepare for your online music lessons.",
+};
+
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { Role } from "@prisma/client";

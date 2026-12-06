@@ -1,3 +1,7 @@
+export const metadata = {
+  description: "Review a support ticket, read its conversation and respond to student or teacher enquiries in the Gandharva admin portal.",
+};
+
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { Role } from "@prisma/client";

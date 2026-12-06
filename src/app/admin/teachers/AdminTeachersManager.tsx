@@ -1,5 +1,7 @@
 "use client";
 
+import { useChatLogPreview } from "@/components/admin/ChatLogPreview";
+
 import { TeacherTermsReview } from "@/components/admin/TeacherTermsReview";
 
 import { useState, useTransition, useEffect, useMemo } from "react";
@@ -144,6 +146,7 @@ export interface TeacherRecord {
     isConverted: boolean;
   }[];
   conversations: {
+    messageCount?: number;
     id: string;
     studentId: string;
     studentName: string;
@@ -194,7 +197,6 @@ export function AdminTeachersManager({ initialTeachers, initialStatusFilter = "A
   >("OVERVIEW");
 
   // Tab interactive sub-filters & state
-  const [selectedPreviewConvId, setSelectedPreviewConvId] = useState<string | null>(null);
   const [classSubFilter, setClassSubFilter] = useState<"ALL" | "UPCOMING" | "PAST">("ALL");
   const [payoutSubFilter, setPayoutSubFilter] = useState<"ALL" | "UNPAID" | "PAID">("ALL");
   const [resourceCategoryFilter, setResourceCategoryFilter] = useState<string>("ALL");
@@ -258,120 +260,15 @@ export function AdminTeachersManager({ initialTeachers, initialStatusFilter = "A
       setDayPayoutInput(Math.round((selectedTeacher.payoutDayRate ?? 30000) / 100));
       setNightPayoutInput(Math.round((selectedTeacher.payoutNightRate ?? 50000) / 100));
       setAdminNotesInput(selectedTeacher.adminNotes || "");
-      setSelectedPreviewConvId(null);
     }
   }, [selectedTeacherId]);
 
-  // Chat log download functions
-  const handleDownloadSingleChatLog = (conv: TeacherRecord["conversations"][0]) => {
-    if (!selectedTeacher) return;
-    const header = `================================================================================
-GANDHARVA SCHOOL OF MUSIC - OFFICIAL FACULTY-STUDENT CHAT AUDIT LOG
-================================================================================
-Faculty Maestro: ${selectedTeacher.name} (${selectedTeacher.email})
-Student: ${conv.studentName} (${conv.studentEmail})
-Discipline / Instrument: ${conv.instrument || "General Music & Core Lessons"}
-Generated At: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata" })} IST
-Total Messages Recorded: ${conv.messages.length}
-================================================================================\n\n`;
-
-    let content = header;
-    if (conv.messages.length === 0) {
-      content += "No messages recorded in this conversation.\n";
-    } else {
-      conv.messages.forEach((m, idx) => {
-        const timeStr = new Date(m.createdAt).toLocaleString("en-GB", {
-          timeZone: "Asia/Kolkata",
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-        });
-        const attachment = m.fileName
-          ? `\n[Attachment: ${m.fileName}${
-              m.fileSizeBytes ? ` (${(m.fileSizeBytes / 1024).toFixed(0)} KB)` : ""
-            }${m.fileUrl ? ` - Link: ${m.fileUrl}` : ""}]`
-          : "";
-        content += `[${idx + 1}] [${timeStr} IST] ${m.senderName} (${m.senderRole}):\n${m.body || ""}${attachment}\n\n`;
-      });
-    }
-
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const safeTeacher = selectedTeacher.name.replace(/[^a-zA-Z0-9]/g, "_");
-    const safeStudent = conv.studentName.replace(/[^a-zA-Z0-9]/g, "_");
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `Chat_Log_${safeTeacher}_${safeStudent}_${dateStamp}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`Downloaded chat log with ${conv.studentName}`);
+  const { openChatLog, chatLogPreview } = useChatLogPreview();
+  const handlePreviewSingleChatLog = (conv: TeacherRecord["conversations"][0]) => {
+    openChatLog(`/api/admin/chat-logs?conversationId=${encodeURIComponent(conv.id)}`);
   };
-
-  const handleDownloadAllChatLogs = () => {
-    if (!selectedTeacher) return;
-    const convs = selectedTeacher.conversations || [];
-    let content = `================================================================================
-GANDHARVA SCHOOL OF MUSIC - COMPLETE FACULTY CHAT ARCHIVE
-================================================================================
-Faculty Maestro: ${selectedTeacher.name} (${selectedTeacher.email})
-Phone: ${selectedTeacher.phone || "Not provided"}
-Disciplines: ${selectedTeacher.instruments.join(", ") || "General"}
-Total Student Conversations: ${convs.length}
-Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata" })} IST
-================================================================================\n\n`;
-
-    if (convs.length === 0) {
-      content += "No chat conversations recorded between this faculty member and any student.\n";
-    } else {
-      convs.forEach((c, cIdx) => {
-        content += `\n--------------------------------------------------------------------------------\n`;
-        content += `CONVERSATION #${cIdx + 1}: Student ${c.studentName} (${c.studentEmail})\n`;
-        content += `Discipline / Instrument: ${c.instrument || "General"}\n`;
-        content += `Recorded Messages: ${c.messages.length} | Last Updated: ${new Date(c.updatedAt).toLocaleString("en-GB", { timeZone: "Asia/Kolkata" })} IST\n`;
-        content += `--------------------------------------------------------------------------------\n\n`;
-
-        if (c.messages.length === 0) {
-          content += "No messages recorded in this conversation.\n\n";
-        } else {
-          c.messages.forEach((m, mIdx) => {
-            const timeStr = new Date(m.createdAt).toLocaleString("en-GB", {
-              timeZone: "Asia/Kolkata",
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-            });
-            const attachment = m.fileName
-              ? `\n[Attachment: ${m.fileName}${
-                  m.fileSizeBytes ? ` (${(m.fileSizeBytes / 1024).toFixed(0)} KB)` : ""
-                }${m.fileUrl ? ` - Link: ${m.fileUrl}` : ""}]`
-              : "";
-            content += `[${mIdx + 1}] [${timeStr} IST] ${m.senderName} (${m.senderRole}):\n${m.body || ""}${attachment}\n\n`;
-          });
-        }
-      });
-    }
-
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const safeTeacher = selectedTeacher.name.replace(/[^a-zA-Z0-9]/g, "_");
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `Chat_Archive_All_Students_${safeTeacher}_${dateStamp}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast(`Downloaded complete chat archive for ${selectedTeacher.name}`);
+  const handlePreviewAllChatLogs = () => {
+    if (selectedTeacher) openChatLog(`/api/admin/chat-logs?teacherId=${encodeURIComponent(selectedTeacher.id)}`);
   };
 
   const handleMarkLessonPayout = (lessonId: string, currentStatus: string) => {
@@ -580,6 +477,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
 
   return (
     <div className="space-y-6 pb-12 font-sans">
+      {chatLogPreview}
       {/* Toast Notification */}
       {toastMessage && (
         <div
@@ -1844,7 +1742,7 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
                                   const found = (selectedTeacher.conversations || []).find(
                                     (c) => c.studentId === st.id
                                   );
-                                  if (found) setSelectedPreviewConvId(found.id);
+                                  if (found) handlePreviewSingleChatLog(found);
                                 }}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold text-[11px] transition-colors active:scale-95"
                               >
@@ -2466,236 +2364,26 @@ Export Timestamp: ${new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata
             {/* TAB 7: CHAT LOGS                                               */}
             {/* ══════════════════════════════════════════════════════════════ */}
             {activeTab === "CHAT_LOGS" && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {/* Compliance & Export Banner */}
-                <div className="bg-gradient-to-r from-[#3C096C]/10 via-[#3C096C]/5 to-transparent rounded-2xl border border-purple-200/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-[#3C096C] text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <MessageSquare className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h3 className="font-serif text-lg font-bold text-heading">
-                        Student-Faculty Chat Logs & Audit Archive
-                      </h3>
-                      <p className="text-xs text-body/70 mt-0.5">
-                        Compliance auditing of all direct messaging conducted between {selectedTeacher.name} and enrolled students.
-                      </p>
-                    </div>
+              <section className="space-y-5 rounded-2xl bg-white p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-semibold text-heading">Chat Logs</h3>
+                    <p className="mt-1 text-sm text-body/70">Recent conversations. Preview all logs to read the complete archive.</p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleDownloadAllChatLogs}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#3C096C] hover:bg-[#2F0755] text-white font-bold text-xs shadow-xs active:scale-95 transition-all shrink-0"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download All Chat Logs (.txt)</span>
-                  </button>
+                  <button type="button" onClick={handlePreviewAllChatLogs} className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90">Preview All Chat Logs</button>
                 </div>
-
-                {/* Conversations Roster */}
-                {(!selectedTeacher.conversations || selectedTeacher.conversations.length === 0) ? (
-                  <div className="bg-white rounded-2xl border border-neutral-200/80 p-10 text-center text-xs text-body/60 space-y-2">
-                    <MessageSquare className="w-10 h-10 text-neutral-300 mx-auto stroke-1" />
-                    <div className="font-semibold text-heading">No student chat conversations recorded</div>
-                    <div className="text-[11px] text-body/50 max-w-sm mx-auto">
-                      When this faculty member exchanges messages with their allotted students in the portal, full message transcripts and attachments will be archived here.
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    {/* Left Column: Conversation Cards List */}
-                    <div className={selectedPreviewConvId ? "lg:col-span-5 space-y-3" : "lg:col-span-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"}>
-                      {selectedTeacher.conversations.map((conv) => {
-                        const isSelected = selectedPreviewConvId === conv.id;
-                        const lastUpdated = new Date(conv.updatedAt).toLocaleDateString("en-GB", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        });
-
-                        return (
-                          <div
-                            key={conv.id}
-                            className={`p-4 rounded-2xl border transition-all space-y-3 bg-white ${
-                              isSelected
-                                ? "border-[#3C096C] ring-2 ring-[#3C096C]/10 shadow-xs"
-                                : "border-neutral-200/80 shadow-2xs hover:border-purple-200"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 font-bold text-xs flex items-center justify-center shrink-0">
-                                  {getInitials(conv.studentName)}
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="font-bold text-xs text-heading truncate">
-                                    {conv.studentName}
-                                  </div>
-                                  <div className="text-[11px] text-body/60 truncate">{conv.studentEmail}</div>
-                                </div>
-                              </div>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-neutral-100 text-body/80 shrink-0 font-numeric">
-                                {conv.messages.length} msgs
-                              </span>
-                            </div>
-
-                            <div className="text-[11px] text-body/60 flex items-center justify-between pt-2 border-t border-neutral-100">
-                              <span>{conv.instrument || "General Music"}</span>
-                              <span className="font-numeric">Updated: {lastUpdated}</span>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex items-center gap-2 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadSingleChatLog(conv)}
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 text-purple-800 hover:bg-purple-50 text-xs font-semibold transition-colors active:scale-95"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                                <span>Download Log</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedPreviewConvId(isSelected ? null : conv.id)
-                                }
-                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 ${
-                                  isSelected
-                                    ? "bg-[#3C096C] text-white"
-                                    : "bg-neutral-100 hover:bg-neutral-200 text-heading"
-                                }`}
-                              >
-                                {isSelected ? "Hide" : "Transcript"}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Right Column: Inline Transcript Viewer */}
-                    {selectedPreviewConvId && (() => {
-                      const activeConv = selectedTeacher.conversations.find(
-                        (c) => c.id === selectedPreviewConvId
-                      );
-                      if (!activeConv) return null;
-
-                      return (
-                        <div className="lg:col-span-7 bg-white rounded-2xl border border-neutral-200/80 shadow-2xs overflow-hidden flex flex-col h-[580px]">
-                          {/* Transcript Header */}
-                          <div className="p-4 border-b border-neutral-100 bg-neutral-50/60 flex items-center justify-between">
-                            <div>
-                              <h4 className="font-serif text-sm font-bold text-heading">
-                                Transcript: {selectedTeacher.name} & {activeConv.studentName}
-                              </h4>
-                              <p className="text-[11px] text-body/60 mt-0.5">
-                                {activeConv.instrument || "Music"} · Total {activeConv.messages.length} recorded messages
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleDownloadSingleChatLog(activeConv)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-neutral-200 text-heading text-[11px] font-semibold hover:bg-neutral-50"
-                              >
-                                <Download className="w-3 h-3 text-[#3C096C]" />
-                                <span>Export</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedPreviewConvId(null)}
-                                className="p-1 text-body hover:text-heading"
-                              >
-                                <X className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Message Bubble Stream */}
-                          <div className="flex-1 p-4 overflow-y-auto space-y-3.5 bg-neutral-50/20">
-                            {activeConv.messages.length === 0 ? (
-                              <div className="h-full flex items-center justify-center text-xs text-body/50">
-                                No messages sent in this conversation yet.
-                              </div>
-                            ) : (
-                              activeConv.messages.map((m) => {
-                                const isTeacherSender = m.senderRole === "TEACHER";
-                                const timeStr = new Date(m.createdAt).toLocaleTimeString("en-GB", {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                });
-                                const dateStr = new Date(m.createdAt).toLocaleDateString("en-GB", {
-                                  day: "2-digit",
-                                  month: "short",
-                                });
-
-                                return (
-                                  <div
-                                    key={m.id}
-                                    className={`flex flex-col ${
-                                      isTeacherSender ? "items-end" : "items-start"
-                                    }`}
-                                  >
-                                    <div className="text-[10px] text-body/50 mb-1 px-1">
-                                      <span className="font-semibold text-heading">{m.senderName}</span> ·{" "}
-                                      <span className="font-medium text-[9px] uppercase px-1 rounded bg-neutral-100">
-                                        {m.senderRole}
-                                      </span>
-                                    </div>
-                                    <div
-                                      className={`max-w-[85%] p-3 rounded-2xl text-xs space-y-1.5 shadow-2xs ${
-                                        isTeacherSender
-                                          ? "bg-[#3C096C] text-white rounded-tr-xs"
-                                          : "bg-white border border-neutral-200/80 text-heading rounded-tl-xs"
-                                      }`}
-                                    >
-                                      {m.body && <div className="leading-relaxed whitespace-pre-wrap">{m.body}</div>}
-                                      {m.fileName && (
-                                        <div
-                                          className={`p-2 rounded-xl text-[11px] flex items-center justify-between gap-2 border ${
-                                            isTeacherSender
-                                              ? "bg-white/10 border-white/20 text-white"
-                                              : "bg-neutral-50 border-neutral-200 text-heading"
-                                          }`}
-                                        >
-                                          <div className="flex items-center gap-1.5 min-w-0">
-                                            <FileText className="w-3.5 h-3.5 shrink-0" />
-                                            <span className="truncate">{m.fileName}</span>
-                                          </div>
-                                          {m.fileUrl && (
-                                            <a
-                                              href={m.fileUrl}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className={`font-bold hover:underline shrink-0 ${
-                                                isTeacherSender ? "text-white" : "text-[#3C096C]"
-                                              }`}
-                                            >
-                                              Open
-                                            </a>
-                                          )}
-                                        </div>
-                                      )}
-                                      <div
-                                        className={`text-[9px] text-right font-numeric ${
-                                          isTeacherSender ? "text-white/60" : "text-body/50"
-                                        }`}
-                                      >
-                                        {dateStr}, {timeStr} IST
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
+                {!selectedTeacher.conversations?.length ? <p className="text-sm text-body/70">No conversations yet.</p> : (
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {selectedTeacher.conversations.map(conv => (
+                      <div key={conv.id} className="space-y-3 rounded-xl bg-bg-alt/40 p-4">
+                        <h4 className="font-semibold text-heading">{conv.studentName}</h4>
+                        <p className="text-xs text-body/70">{conv.instrument || "Music"} · {conv.messageCount ?? conv.messages.length} messages</p>
+                        <button type="button" onClick={() => handlePreviewSingleChatLog(conv)} className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/20">Preview Log</button>
+                      </div>
+                    ))}
                   </div>
                 )}
-              </div>
+              </section>
             )}
           </div>
         ) : null}

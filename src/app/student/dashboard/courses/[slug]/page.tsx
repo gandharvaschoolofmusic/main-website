@@ -1,3 +1,7 @@
+export const metadata = {
+  description: "Review this music course, its curriculum, faculty, lesson schedule and payment options before requesting enrolment.",
+};
+
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { notFound } from "next/navigation";

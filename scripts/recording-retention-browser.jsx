@@ -38,6 +38,9 @@ async function run(){
 
   root.render(<AdminRecordingsManager key="initial" courses={courses} driveStatus={drive}/>);
   await until(()=>delButtons().length===2&&cards().length===2,"Recording cards missing");
+  // Presence changes from the server fallback to local time in the mount effect.
+  const joinedTime = new Date(first.teacherJoinedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true});
+  await until(()=>cards().every(card=>card.closest('.group').innerText.includes(joinedTime)),"Presence timestamps not mounted");
   const original=cards().map(card=>card.closest('.group').innerText.split('Room Entry & Exit Timestamps')[1]);
   window.recordingBrowser.fail=true;delButtons()[0].click();await delay(250);
   insist(delButtons().length===2&&cards().length===2,"Failed delete removed UI");
@@ -46,7 +49,7 @@ async function run(){
   insist(cards().length===2&&document.body.innerText.includes('Recording deleted · Part 1'),"First part attendance disappeared");
   delButtons()[0].click();await until(()=>delButtons().length===0,"Last delete did not finish");
   insist(cards().length===2,"Final deletion removed timestamps");
-  cards().forEach((card,i)=>insist(card.closest('.group').innerText.split('Room Entry & Exit Timestamps')[1]===original[i],"Attendance details changed on deletion"));
+  cards().forEach((card,i)=>insist(card.closest('.group').innerText.split('Room Entry & Exit Timestamps')[1]===original[i],"Attendance details changed on deletion: " + JSON.stringify({before:original[i],after:card.closest('.group').innerText.split('Room Entry & Exit Timestamps')[1]})));
   const reloaded=structuredClone(courses);
   const lesson=reloaded[0].students[0].lessons[0];
   lesson.deletedRecordingActivities=lesson.recordings.map(r=>({...r,isDeleted:true,fileUrl:'',fileId:null,fileSizeBytes:0,durationSeconds:null}));lesson.recordings=[];
