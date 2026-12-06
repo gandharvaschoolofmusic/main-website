@@ -615,6 +615,25 @@ model DirectMessage {
   @@index([isRead])
 }
 
+/// Public faculty applications are independent of registered teacher accounts.
+model FacultyJobApplication {
+  id            String   @id @default(cuid())
+  name          String
+  email         String?
+  phone         String?
+  gender        String?
+  qualification String?
+  experience    String?
+  english       String?
+  certificates  String[] @default([])
+  setup         String?
+  legacySummary String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([email])
+}
+
 /// In-app notification for any user (student, teacher, admin).
 model Notification {
   id        String           @id @default(cuid())

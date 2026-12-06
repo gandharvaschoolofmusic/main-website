@@ -1,3 +1,4 @@
+import { FacultySectionNav } from "@/components/admin/FacultySectionNav";
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { Role } from "@prisma/client";
@@ -325,5 +326,5 @@ export default async function AdminTeachersPage({ searchParams }: { searchParams
     }
   }
 
-  return <AdminTeachersManager key={pendingOnly ? "pending" : "all"} initialTeachers={formattedTeachers} initialStatusFilter={pendingOnly ? "PENDING" : "ALL"} />;
+  return <div className="space-y-6"><FacultySectionNav /><AdminTeachersManager key={pendingOnly ? "pending" : "all"} initialTeachers={formattedTeachers} initialStatusFilter={pendingOnly ? "PENDING" : "ALL"} /></div>;
 }

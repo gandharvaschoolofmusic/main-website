@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { FacultyApplicationSchema, escapeApplicationHtml } from "@/lib/faculty-application";
 import { requireRole, requireUser } from "@/lib/auth-helpers";
 import { Role, NotificationType } from "@prisma/client";
 import { notifyAdmins } from "@/actions/notifications";
@@ -879,12 +880,14 @@ export type TeacherJobApplicationData = {
 
 /**
  * Submit teacher job application safely from the server.
- * Dispatches admin notifications, sends alert email, and mirrors to Google Sheets.
+ * Saves the application first, then dispatches notifications and optional mirrors.
  */
 export async function submitTeacherJobApplicationAction(
   data: TeacherJobApplicationData
 ): Promise<TeacherActionResponse> {
   try {
+    const parsed = FacultyApplicationSchema.safeParse(data);
+    if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message || "Please check your application details." };
     const {
       name,
       phone,
@@ -896,22 +899,15 @@ export async function submitTeacherJobApplicationAction(
       certificate,
       setup,
       userIP,
-    } = data;
+    } = parsed.data;
 
-    if (!name?.trim()) {
-      return { success: false, error: "Please enter your full name." };
-    }
-    if (!phone?.trim() || phone.replace(/\D/g, "").length < 6) {
-      return { success: false, error: "Please enter a valid mobile phone number." };
-    }
-    if (!mail?.trim() || !mail.includes("@")) {
-      return { success: false, error: "Please enter a valid email address." };
-    }
-    if (!qualification?.trim()) {
-      return { success: false, error: "Please select your highest qualification." };
-    }
-
-    logger.info({ name, mail, phone }, "Teacher job application received");
+    // Persist before any success message or notification. A delivery failure must not lose the application.
+    const application = await db.facultyJobApplication.create({
+      data: { name, email: mail, phone, gender, qualification, experience, english, certificates: certificate, setup },
+      select: { id: true },
+    });
+    revalidatePath("/admin/teachers/applications");
+    logger.info({ applicationId: application.id }, "Teacher job application saved");
 
     // 1. Notify system admins in Admin Portal
     try {
@@ -919,7 +915,7 @@ export async function submitTeacherJobApplicationAction(
         type: NotificationType.NEW_TEACHER_SIGNUP,
         title: "New Faculty Job Application",
         body: `${name.trim()} applied for Gandharva online faculty (${qualification}, ${experience} exp). Contact: ${mail.trim()}, ${phone.trim()}.`,
-        link: "/admin/teachers",
+        link: `/admin/teachers/applications/${application.id}`,
       });
     } catch (notifErr) {
       logger.warn({ error: notifErr }, "Non-blocking admin notification failure");
@@ -941,15 +937,15 @@ export async function submitTeacherJobApplicationAction(
             <h2 style="color: #3C096C; margin-bottom: 16px;">New Faculty Job Application</h2>
             <p>A new instructor candidate has submitted a faculty application on Gandharva School of Music:</p>
             <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Full Name:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${name.trim()}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Email:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;"><a href="mailto:${mail.trim()}">${mail.trim()}</a></td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Phone:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${phone.trim()}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Gender:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${gender || "Not specified"}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Qualification:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${qualification}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Experience:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${experience}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">English:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${english}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Certifications:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${certList}</td></tr>
-              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Home Studio Setup:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${setup}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Full Name:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(name.trim())}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Email:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;"><a href="mailto:${escapeApplicationHtml(mail.trim())}">${escapeApplicationHtml(mail.trim())}</a></td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Phone:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(phone.trim())}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Gender:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(gender || "Not specified")}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Qualification:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(qualification)}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Experience:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(experience)}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">English:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(english)}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Certifications:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(certList)}</td></tr>
+              <tr><td style="padding: 8px; font-weight: bold; border-bottom: 1px solid #f3f4f6;">Home Studio Setup:</td><td style="padding: 8px; border-bottom: 1px solid #f3f4f6;">${escapeApplicationHtml(setup)}</td></tr>
             </table>
             <p style="color: #78716c; font-size: 13px;">This application was recorded automatically by the Gandharva platform.</p>
           </div>
