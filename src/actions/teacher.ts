@@ -16,7 +16,8 @@ import {
 } from "@/schemas/teacher";
 import { isAppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { invalidateLastKnownGood } from "@/lib/db-resilience";
 import { generateAvailableSlots, TeacherSlotAvailability } from "@/lib/slots";
 import { auth } from "@/lib/auth";
 import { isValidTimezone } from "@/lib/timezone";
@@ -640,6 +641,11 @@ export async function updateTeacherPaymentDetailsAction(data: {
       { userId: targetUserId, upiId: trimmedUpi },
       "Teacher UPI payout details updated",
     );
+    invalidateLastKnownGood("admin-overview");
+    invalidateLastKnownGood("admin-teacher-payments");
+    updateTag("admin-overview");
+    revalidatePath("/admin");
+    revalidatePath("/admin/teacher-payments");
     revalidatePath("/teacher/dashboard", "layout");
     revalidatePath("/teacher/dashboard/profile");
     revalidatePath("/teacher/dashboard/earnings");

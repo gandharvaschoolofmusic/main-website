@@ -1,3 +1,4 @@
+import { getPayoutReadiness, type PayoutReadinessLesson } from "@/lib/payout-readiness";
 import { STUDENT_DIRECTORY_WHERE } from "@/lib/student-filters";
 import { isActiveTrialLead, trialLeadNeedsFollowUp } from "@/lib/trial-lead-filters";
 import { getCollectionWeek, getCollectionBars, getOverviewLessonStatus } from "@/lib/admin-overview-metrics";
@@ -15,7 +16,6 @@ import {
   PaymentStatus,
   TrialRequestStatus,
   EnrollmentStatus,
-  TeacherPayoutStatus,
   CourseEmiStatus,
 } from "@prisma/client";
 import { getTimezoneDayBounds, IST_TIMEZONE } from "@/lib/timezone";
@@ -37,7 +37,7 @@ export const metadata = {
 // Minimizes load on remote Supabase PostgreSQL by 95% and guarantees < 50ms responses on navigation.
 const getCachedAdminOverviewData = unstable_cache(
   async () => {
-    return getResilientData("admin-overview-v7", async () => {
+    return getResilientData("admin-overview-v8", async () => {
       const now = new Date();
     const { start: startOfToday, endExclusive: startOfTomorrow } = getTimezoneDayBounds(now, IST_TIMEZONE);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -64,11 +64,7 @@ const getCachedAdminOverviewData = unstable_cache(
     let dbEnrollmentPendingMinor = 0;
     let dbOverdueRevenueMinor = 0;
     let dbOverduePaymentsCount = 0;
-    let dbPendingPayoutMinor = 0;
-    let dbPendingPayoutTeachers = 0;
-    let dbUnpaidLessonsCount = 0;
-    let dbPaidCompletedLessons = 0;
-    let dbTotalCompletedLessons = 0;
+    let dbPayoutLessons: PayoutReadinessLesson[] = [];
     let dbPendingCourseRequests = 0;
     let dbPendingTeacherApprovals = 0;
     let dbPendingTickets = 0;
@@ -128,30 +124,34 @@ const getCachedAdminOverviewData = unstable_cache(
           _count: { id: true },
           where: { status: PaymentStatus.CREATED, createdAt: { lt: sevenDaysAgo } },
         }),
-        // 9: Unpaid completed lessons - sum AND count AND distinct teachers in one query!
+        // 9: Prior IST week's completed course payouts, matching the payment ledger.
         db.lesson.findMany({
-          where: { status: LessonStatus.COMPLETED, payoutStatus: TeacherPayoutStatus.UNPAID },
-          select: { teacherId: true, payoutAmountMinor: true },
+          where: {
+            status: LessonStatus.COMPLETED,
+            enrollmentId: { not: null },
+            lessonSource: { not: "TRIAL" },
+            trialRequest: null,
+            startsAt: { gte: startOfPriorWeek, lt: startOfWeek },
+          },
+          select: {
+            startsAt: true, status: true, lessonSource: true, enrollmentId: true,
+            trialRequest: { select: { id: true } },
+            teacherId: true, payoutStatus: true, payoutAmountMinor: true,
+            teacherProfile: { select: { upiId: true, payoutDayRate: true, payoutNightRate: true } },
+            enrollment: { select: { customTeacherPayoutMinor: true } },
+          },
         }),
-        // 10: Paid completed lessons count
-        db.lesson.count({
-          where: { status: LessonStatus.COMPLETED, payoutStatus: TeacherPayoutStatus.PAID },
-        }),
-        // 11: Total completed lessons count
-        db.lesson.count({
-          where: { status: LessonStatus.COMPLETED },
-        }),
-        // 12: Pending Course Enrollment Requests
+        // 10: Pending Course Enrollment Requests
         db.courseEnrollmentRequest.count({ where: { status: "PENDING" } }),
-        // 13: Pending Teacher Approvals
+        // 11: Pending Teacher Approvals
         db.teacherProfile.count({ where: { approvalStatus: "PENDING" } }),
-        // 14: Open Support Tickets
+        // 12: Open Support Tickets
         db.supportTicket.count({ where: { status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS] } } }),
-        // 15: Unresolved session reschedule requests
+        // 13: Unresolved session reschedule requests
         db.supportTicket.count({
           where: { status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS] }, subject: { startsWith: "Reschedule [" } },
         }),
-        // 16: Today's Lessons with details (also provides today's scheduled and completed counts!)
+        // 14: Today's Lessons with details (also provides today's scheduled and completed counts!)
         db.lesson.findMany({
           omit: { attendanceLogs: true, chatLogs: true },
           where: { startsAt: { gte: startOfToday, lt: startOfTomorrow } },
@@ -162,16 +162,16 @@ const getCachedAdminOverviewData = unstable_cache(
           },
           orderBy: { startsAt: "asc" },
         }),
-        // 17: All CRM leads; only the conversion funnel has a 30-day cutoff.
+        // 15: All CRM leads; only the conversion funnel has a 30-day cutoff.
         db.trialRequest.findMany({
           select: { status: true, isContacted: true, isConverted: true, createdAt: true, followUpAt: true },
         }),
-        // 18: INR payments in the current IST calendar week, shared by total and chart
+        // 16: INR payments in the current IST calendar week, shared by total and chart
         db.payment.findMany({
           where: { status: PaymentStatus.PAID, currency: "INR", createdAt: { gte: startOfWeek, lte: now } },
           select: { amountMinorUnits: true, createdAt: true },
         }),
-        // 19: Scheduled lessons for conflict detection
+        // 17: Scheduled lessons for conflict detection
         getTeacherConflictLessonIds(startOfToday),
       ]);
 
@@ -199,25 +199,18 @@ const getCachedAdminOverviewData = unstable_cache(
         dbOverdueRevenueMinor = results[8].value._sum?.amountMinorUnits || 0;
         dbOverduePaymentsCount = results[8].value._count?.id || 0;
       }
-      if (results[9].status === "fulfilled") {
-        const unpaid = results[9].value;
-        dbUnpaidLessonsCount = unpaid.length;
-        dbPendingPayoutMinor = unpaid.reduce((acc, l) => acc + (l.payoutAmountMinor || 0), 0);
-        dbPendingPayoutTeachers = new Set(unpaid.map((l) => l.teacherId)).size;
-      }
-      if (results[10].status === "fulfilled") dbPaidCompletedLessons = results[10].value;
-      if (results[11].status === "fulfilled") dbTotalCompletedLessons = results[11].value;
-      if (results[12].status === "fulfilled") dbPendingCourseRequests = results[12].value;
-      if (results[13].status === "fulfilled") dbPendingTeacherApprovals = results[13].value;
-      if (results[14].status === "fulfilled") dbPendingTickets = results[14].value;
-      if (results[15].status === "fulfilled") dbPendingReschedulesCount = results[15].value;
-      if (results[16].status === "fulfilled") {
-        dbTodayLessonsRaw = results[16].value;
+      if (results[9].status === "fulfilled") dbPayoutLessons = results[9].value;
+      if (results[10].status === "fulfilled") dbPendingCourseRequests = results[10].value;
+      if (results[11].status === "fulfilled") dbPendingTeacherApprovals = results[11].value;
+      if (results[12].status === "fulfilled") dbPendingTickets = results[12].value;
+      if (results[13].status === "fulfilled") dbPendingReschedulesCount = results[13].value;
+      if (results[14].status === "fulfilled") {
+        dbTodayLessonsRaw = results[14].value;
         dbTodayScheduledLessons = dbTodayLessonsRaw.filter((l) => l.status === LessonStatus.SCHEDULED).length;
         dbTodayCompletedLessons = dbTodayLessonsRaw.filter((l) => l.status === LessonStatus.COMPLETED).length;
       }
-      if (results[17].status === "fulfilled") {
-        const allTrials = results[17].value;
+      if (results[15].status === "fulfilled") {
+        const allTrials = results[15].value;
         const trials = allTrials.filter(t => t.createdAt >= thirtyDaysAgo);
         dbTrials30DaysCount = trials.length;
         dbPendingTrials = allTrials.filter(isActiveTrialLead).length;
@@ -226,13 +219,13 @@ const getCachedAdminOverviewData = unstable_cache(
         dbTrialsQualifiedCount = trials.filter((t) => t.isContacted).length;
         dbTrialsConvertedCount = trials.filter((t) => t.isConverted).length;
       }
-      if (results[18].status === "fulfilled") {
-        dbPaymentsThisWeekRaw = results[18].value;
+      if (results[16].status === "fulfilled") {
+        dbPaymentsThisWeekRaw = results[16].value;
       }
-      if (results[19].status === "fulfilled") conflictCount = results[19].value.length;
+      if (results[17].status === "fulfilled") conflictCount = results[17].value.length;
 
       const rejected = results.filter((r) => r.status === "rejected");
-      if (rejected.length > 3 || results[0].status === "rejected" || results[17].status === "rejected") {
+      if (rejected.length > 3 || results[0].status === "rejected" || results[9].status === "rejected" || results[15].status === "rejected") {
         const firstError = (rejected[0] as PromiseRejectedResult)?.reason;
         console.warn(`[AdminOverview] ${rejected.length} overview queries rejected. Triggering resilient retry:`, firstError);
         throw firstError || new Error(`Database overview query failed with ${rejected.length} rejected promises`);
@@ -305,15 +298,16 @@ const getCachedAdminOverviewData = unstable_cache(
       collectedGrowth = "+100% vs prior week";
     }
 
-    const pendingPayoutRupees = (dbPendingPayoutMinor || 0) / 100;
+    const payout = getPayoutReadiness(dbPayoutLessons, now);
+    const pendingPayoutRupees = payout.pendingMinor / 100;
     const mondayPayoutPending = pendingPayoutRupees > 0
       ? (pendingPayoutRupees >= 100000
           ? `₹${(pendingPayoutRupees / 100000).toFixed(2)}L`
           : `₹${pendingPayoutRupees.toLocaleString("en-IN")}`)
       : "₹0";
 
-    const mondayPayoutDetail = `${dbPendingPayoutTeachers} ${
-      dbPendingPayoutTeachers === 1 ? "teacher" : "teachers"
+    const mondayPayoutDetail = `${payout.pendingTeachers} ${
+      payout.pendingTeachers === 1 ? "teacher" : "teachers"
     } · prior period`;
 
     const awaitingReview = dbPendingCourseRequests + dbPendingTeacherApprovals + dbPendingTickets;
@@ -380,16 +374,12 @@ const getCachedAdminOverviewData = unstable_cache(
       : "₹0 this week";
 
     // ─── 5. REAL MONDAY PAYOUT READINESS ───────────────────────────────────────
-    const payoutReadinessPct = dbTotalCompletedLessons > 0
-      ? Math.round((dbPaidCompletedLessons / dbTotalCompletedLessons) * 100)
-      : 100;
-
-    const payoutTotalDisplay = pendingPayoutRupees > 0
-      ? `₹${pendingPayoutRupees.toLocaleString("en-IN")}`
-      : "₹0";
-
-    const payoutBreakdown = `${dbUnpaidLessonsCount} ready · ${dbPendingTeacherApprovals} need review · 0 on hold`;
-    const payoutApproveCount = dbUnpaidLessonsCount;
+    const payoutReadinessPct = payout.readinessPct;
+    const payoutPeriodLabel = payout.periodLabel;
+    const payoutTotalDisplay = `₹${pendingPayoutRupees.toLocaleString("en-IN")}`;
+    const payoutBreakdown = payout.pendingMinor > 0
+      ? `${payout.ready} ready · ${payout.missingUpi} missing UPI · ${payout.paid} paid`
+      : `No pending payouts · ${payout.paid} paid`;
 
     // ─── 6. REAL NEEDS ATTENTION EXCEPTIONS ────────────────────────────────────
     const attentionItems: NeedsAttentionItem[] = [];
@@ -490,12 +480,12 @@ const getCachedAdminOverviewData = unstable_cache(
       payoutReadinessPct,
       payoutTotalDisplay,
       payoutBreakdown,
-      payoutApproveCount,
+      payoutPeriodLabel,
       attentionItems,
     };
     });
   },
-  ["admin-overview-metrics-v7"],
+  ["admin-overview-metrics-v8"],
   {
     revalidate: 30,
     tags: ["admin-overview"],
@@ -542,10 +532,10 @@ const FALLBACK_OVERVIEW_DATA = {
     { day: "S", amountRupees: 0, heightPct: 0, isPeakOrCurrent: false },
     { day: "S", amountRupees: 0, heightPct: 0, isPeakOrCurrent: true },
   ],
-  payoutReadinessPct: 100,
+  payoutReadinessPct: 0,
   payoutTotalDisplay: "₹0",
-  payoutBreakdown: "0 ready · 0 need review · 0 on hold",
-  payoutApproveCount: 0,
+  payoutBreakdown: "Payout data unavailable",
+  payoutPeriodLabel: "Loading eligible period…",
   attentionItems: [] as NeedsAttentionItem[],
 };
 
@@ -569,7 +559,7 @@ export default async function AdminOverviewPage() {
 
   // Resilient fallback if overview has 0 active students (transient DB drop or uninitialized state)
   if (!data || data.kpis.activeStudents === 0) {
-    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v7");
+    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v8");
     if (fallback && fallback.kpis?.activeStudents > 0) {
       data = fallback;
     }

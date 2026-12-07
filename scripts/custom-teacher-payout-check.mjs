@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 
-const state = globalThis.teacherPayTest = { role: 'ADMIN', writes: [], lessons: [], enrollment: null };
+const state = globalThis.teacherPayTest = { cacheEvents: [], role: 'ADMIN', writes: [], lessons: [], enrollment: null };
 const course = { id: 'course', title: 'Vocals', slug: 'vocals', instrument: 'Vocals', sessionCount: 24, priceMinorUnits: 1860000 };
 const student = { id: 'student', name: 'Student', email: 'student@example.test', timezone: 'Asia/Kolkata' };
 const teacher = { id: 'teacher', name: 'Teacher', role: 'TEACHER', timezone: 'Asia/Kolkata', teacherProfile: { id: 'profile', payoutDayRate: 30000, payoutNightRate: 50000 } };
@@ -27,13 +27,14 @@ const mocks = {
   '@/lib/db': 'export const db=globalThis.teacherPayTest.db;',
   '@/lib/auth-helpers': `export const requireRole=async role=>{if(globalThis.teacherPayTest.role!==role)throw Error('Forbidden');return {id:'admin',timezone:'Asia/Kolkata'};};`,
   '@/lib/logger': 'export const logger={info(){},error(){},warn(){}};',
-  'next/cache': 'export const revalidatePath=()=>{};export const revalidateTag=()=>{};export const updateTag=()=>{};',
+  'next/cache': 'export const revalidatePath=p=>globalThis.teacherPayTest.cacheEvents.push(p);export const revalidateTag=()=>{};export const updateTag=t=>globalThis.teacherPayTest.cacheEvents.push(t);',
+  '@/lib/db-resilience': 'export const invalidateLastKnownGood=k=>globalThis.teacherPayTest.cacheEvents.push(`clear:${k}`);',
   '@/actions/notifications': 'export const createNotification=async()=>{};',
   '@/lib/email': 'export const sendLessonRescheduledEmails=async()=>{};export const sendLessonCancelledNotificationEmails=async()=>{};',
   '@/lib/lesson-tracking': `export const generateUniqueLessonTrackingCode=async()=>'tracking';export const getLessonTrackingId=l=>l.id;`,
   '@/lib/id-generator': `export const generateNextStudentId=async()=>'';export const generateNextTrialId=async()=>'';export const generateNextPaymentReceiptId=async()=>'PAYID001';`,
 };
-const bundle = await build({ stdin: { contents: `export {adminApproveAndAllotCourseAction as allot, scheduleEnrollmentLessonAction as schedule, bulkScheduleEnrollmentLessonsAction as bulk, adminRecordEnrollmentPaymentAction as installment, rescheduleEnrollmentLessonAction as reschedule, reassignEnrollmentLessonTeacherAction as reassign} from './src/actions/admin';export {calculateLessonPayoutMinor as calculate} from './src/lib/teacher-payout';export {teacherPayoutRupeesToMinor as parse} from './src/lib/custom-teacher-payout';`, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', plugins: [{ name: 'test-boundaries', setup(b) {
+const bundle = await build({ stdin: { contents: `export {markLessonPayoutAction as markPayout, adminApproveAndAllotCourseAction as allot, scheduleEnrollmentLessonAction as schedule, bulkScheduleEnrollmentLessonsAction as bulk, adminRecordEnrollmentPaymentAction as installment, rescheduleEnrollmentLessonAction as reschedule, reassignEnrollmentLessonTeacherAction as reassign} from './src/actions/admin';export {calculateLessonPayoutMinor as calculate} from './src/lib/teacher-payout';export {teacherPayoutRupeesToMinor as parse} from './src/lib/custom-teacher-payout';`, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', plugins: [{ name: 'test-boundaries', setup(b) {
   b.onResolve({filter: /.*/}, a => Object.hasOwn(mocks, a.path) ? {path:a.path,namespace:'mock'} : undefined);
   b.onLoad({filter: /.*/,namespace:'mock'}, a => ({contents:mocks[a.path],resolveDir:process.cwd()}));
 } }] });
@@ -78,3 +79,14 @@ assert.equal((await api.reschedule({lessonId:lesson.id,startsAt:night})).success
 assert.equal((await api.reassign({lessonId:lesson.id,teacherId:'teacher'})).success,false);
 assert.equal(teacher.teacherProfile.payoutDayRate,30000); assert.equal(teacher.teacherProfile.payoutNightRate,50000);
 console.log('PASS allot without schedule, later single/bulk/installment scheduling, rescheduling, reassignment and paid snapshot protection');
+
+for (const status of ['PAID', 'UNPAID']) {
+  state.cacheEvents = [];
+  const response = await api.markPayout({ lessonId: lesson.id, status });
+  assert.equal(response.success, true, response.error);
+  assert.equal(lesson.payoutStatus, status);
+  for (const key of ['admin-overview', '/admin', '/admin/teacher-payments', 'clear:admin-overview', 'clear:admin-teacher-payments']) {
+    assert(state.cacheEvents.includes(key), `Missing payout cache invalidation: ${key}`);
+  }
+}
+console.log('PASS paid and unpaid transitions invalidate overview and ledger caches');

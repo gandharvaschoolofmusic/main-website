@@ -99,7 +99,7 @@ export interface AdminOverviewClientProps {
   payoutReadinessPct: number;
   payoutTotalDisplay: string;
   payoutBreakdown: string;
-  payoutApproveCount: number;
+  payoutPeriodLabel: string;
 
   // Needs attention
   attentionItems: NeedsAttentionItem[];
@@ -114,7 +114,7 @@ export function AdminOverviewClient({
   payoutReadinessPct,
   payoutTotalDisplay,
   payoutBreakdown,
-  payoutApproveCount,
+  payoutPeriodLabel,
   attentionItems,
 }: AdminOverviewClientProps) {
   const router = useRouter();
@@ -580,12 +580,12 @@ export function AdminOverviewClient({
               Monday payout readiness
             </h2>
             <p className="text-xs text-body/70 mt-0.5">
-              Prior eligible period · 28 Sep–04 Oct
+              Prior eligible period · {payoutPeriodLabel}
             </p>
 
             <div className="flex items-center gap-4 mt-4">
               {/* Radial Progress Ring */}
-              <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+              <div title="Unpaid payouts with a saved teacher UPI ID / all pending payouts in this period" className="relative w-20 h-20 shrink-0 flex items-center justify-center">
                 <svg className="w-20 h-20 transform -rotate-90">
                   <circle
                     cx="40"
@@ -622,17 +622,12 @@ export function AdminOverviewClient({
                 <div className="text-xs text-body/70 leading-relaxed">
                   {payoutBreakdown}
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    showNotification(
-                      `Approved ${payoutApproveCount} teacher payouts for disbursement.`
-                    )
-                  }
+                <Link
+                  href="/admin/teacher-payments"
                   className="mt-2 inline-flex items-center px-3.5 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-bold text-xs transition-all active:scale-95 shadow-2xs"
                 >
-                  Approve {payoutApproveCount} payouts
-                </button>
+                  View payment ledger
+                </Link>
               </div>
             </div>
           </div>

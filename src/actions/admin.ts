@@ -3097,6 +3097,10 @@ export async function markLessonPayoutAction(input: {
       logger.info({ lessonId: input.lessonId }, "Lesson payout reverted to UNPAID by admin");
     }
 
+    invalidateLastKnownGood("admin-overview");
+    invalidateLastKnownGood("admin-teacher-payments");
+    updateTag("admin-overview");
+    revalidatePath("/admin");
     revalidatePath("/admin/payments");
     revalidatePath("/admin/teacher-payments");
     revalidatePath("/admin/lessons");

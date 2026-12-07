@@ -425,7 +425,7 @@ export function AdminTeacherPaymentsManager({
       existing.count += 1;
       if (s.payoutStatus === "UNPAID") {
         existing.unpaidCount += 1;
-        existing.pendingAmount += s.payoutRateRupees;
+        existing.pendingAmount += s.payoutAmountRupees;
       }
       map.set(key, existing);
     });
@@ -529,7 +529,7 @@ export function AdminTeacherPaymentsManager({
   const totalPendingPayout = useMemo(() => {
     return weekFilteredSessions
       .filter((s) => s.payoutStatus === "UNPAID")
-      .reduce((sum, s) => sum + s.payoutRateRupees, 0);
+      .reduce((sum, s) => sum + s.payoutAmountRupees, 0);
   }, [weekFilteredSessions]);
 
   const paidCount = weekFilteredSessions.filter((s) => s.payoutStatus === "PAID").length;
@@ -1004,7 +1004,7 @@ export function AdminTeacherPaymentsManager({
 
                       {/* Fee Rate */}
                       <td className="py-3.5 px-4 text-right font-numeric font-bold text-heading">
-                        ₹{session.payoutRateRupees.toLocaleString("en-IN")}
+                        ₹{session.payoutAmountRupees.toLocaleString("en-IN")}
                       </td>
 
                       {/* Payout Status */}
