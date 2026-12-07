@@ -34,7 +34,7 @@ const bundle = await build({ stdin: { contents: fixture, resolveDir: process.cwd
   } }],
 });
 const css = await readFile("src/components/room/meet-room.css", "utf8");
-const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body,#root{margin:0;height:100%;}*{box-sizing:border-box}button,input{font:inherit}${css}</style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>`;
+const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body,#root{margin:0;height:100%;}*{box-sizing:border-box}button,input{font:inherit}${css}</style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>`;
 const server = createServer((req,res)=>{res.setHeader('Content-Type',req.url==='/fixture.js'?'text/javascript':'text/html');res.end(req.url==='/fixture.js'?bundle.outputFiles[0].text:html);});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
@@ -43,22 +43,13 @@ try {
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}`);
-  await page.getByRole('button',{name:'Raise hand (Ctrl+Alt+H)',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('.meet-hand-pill')?.textContent.includes('You'));
-  assert.equal(await page.locator('.meet-tile-name.has-raised-hand').count(),1);
-  await page.getByRole('button',{name:'People (2)',exact:true}).click();
-  assert.equal(await page.getByRole('region',{name:'Raised hands',exact:true}).count(),1);
-  await page.evaluate(()=>window.fixture.setHand('student',true));
-  await page.waitForFunction(()=>document.querySelectorAll('.meet-raised-hands .meet-person').length===2);
-  await page.waitForTimeout(250);
+  await page.getByRole('button',{name:'Tanpura',exact:true}).click();
+  await page.getByRole('button',{name:'Play Tanpura',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:/Raise hand|Lower hand/}).count(),0);
+  await page.getByRole('button',{name:'Close Tanpura',exact:true}).click();
+  await page.keyboard.press('Control+Alt+h');
+  assert.equal(await page.locator('.meet-hand-pill').count(),0,'Removed shortcut does not raise a hand');
   await mkdir('scratch/room-interactions',{recursive:true});
-  await page.screenshot({path:'scratch/room-interactions/raised-hands.png'});
-  await page.getByRole('button',{name:'Lower all',exact:true}).click();
-  await page.waitForFunction(()=>!document.querySelector('.meet-raised-hands'));
-  await page.keyboard.press('Control+Alt+h');
-  await page.waitForFunction(()=>!!document.querySelector('.meet-hand-pill'));
-  await page.keyboard.press('Control+Alt+h');
-  await page.waitForFunction(()=>!document.querySelector('.meet-hand-pill'));
   await page.getByRole('button',{name:'Send a reaction',exact:true}).click();
   await page.getByRole('button',{name:'Send Thumbs up',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('.meet-reaction-name')?.textContent==='You');
@@ -80,14 +71,14 @@ try {
   assert.equal(await page.locator('.meet-floating-reaction').count(),12,'Burst rendering is bounded');
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>window.fixture.setHand('student',true));
-  await page.waitForFunction(()=>!!document.querySelector('.meet-hand-pill'));
+  assert.equal(await page.locator('.meet-hand-pill').count(),0,'Legacy hand attributes are not displayed');
   await page.screenshot({path:'scratch/room-interactions/mobile.png'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No mobile horizontal overflow');
   await page.evaluate(()=>window.fixture.unmount());
   assert.equal(await page.evaluate(()=>[...window.fixture.listeners.values()].reduce((n,s)=>n+s.size,0)),0,'All room listeners cleaned up');
   await page.goto(`http://127.0.0.1:${server.address().port}/?raised=1`);
-  await page.waitForFunction(()=>document.querySelector('.meet-hand-pill')?.textContent.includes('Maya'));
-  assert.equal(await page.locator('.meet-tile-name.has-raised-hand').count(),1,'Existing hand state is visible on joining');
+  await page.getByRole('button',{name:'Tanpura',exact:true}).waitFor();
+  assert.equal(await page.locator('.meet-tile-name.has-raised-hand').count(),0,'Legacy hand state stays hidden on joining');
   assert.deepEqual(errors,[]);
-  console.log('PASS: raised-hand badge/list, lower all, keyboard toggle, local/remote floating reactions, expiry, chat separation, reduced motion, bounded bursts and listener cleanup');
+  console.log('PASS: Tanpura panel, removed hand control/shortcut, local/remote floating reactions, expiry, chat separation, reduced motion, bounded bursts and listener cleanup');
 } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}

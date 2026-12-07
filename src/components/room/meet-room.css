@@ -290,3 +290,14 @@
   .meet-topbar:has(.meet-hand-pill) .meet-hand-pill { margin-right:auto; }
 }
 @media (max-width: 600px) { .meet-recording-indicator { max-width: 90px; font-size: 11px; line-height: 1.2; } }
+.meet-tanpura{display:flex;flex-direction:column;gap:20px;padding:8px}
+.meet-tanpura-summary{display:flex;align-items:center;gap:14px;padding:18px;border-radius:16px;background:#25324a;color:#d3e3fd}
+.meet-tanpura-summary strong{display:block;font-size:17px}
+.meet-tanpura-summary span{display:block;font-size:13px;margin-top:6px}
+.meet-tanpura label{display:flex;flex-direction:column;gap:10px;font-size:14px}
+.meet-tanpura select{width:100%;min-height:44px;border:0;border-radius:10px;background:#303134;color:#e3e3e3;padding:10px 12px;font:inherit;color-scheme:dark}
+.meet-tanpura input[type=range]{width:100%;min-height:32px;accent-color:#a8c7fa;cursor:pointer}
+.meet-tanpura select:focus-visible,.meet-tanpura input:focus-visible{outline:2px solid #a8c7fa;outline-offset:3px}
+.meet-tanpura p{margin:0;line-height:1.6;font-size:13px}
+.meet-tanpura [role=alert]{color:#ffb4ab}
+.meet-tanpura .meet-primary-button{min-height:44px;width:100%}

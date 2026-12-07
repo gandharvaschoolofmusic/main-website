@@ -1,21 +1,21 @@
 "use client";
 
-import { Mic, MicOff, Video, VideoOff, ChevronUp, MonitorUp, Smile, Captions, Hand, MoreVertical, PhoneOff, Loader2 } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, ChevronUp, MonitorUp, Smile, Captions, Music2, MoreVertical, PhoneOff, Loader2 } from "lucide-react";
 import { RoomIconButton } from "./MeetPrimitives";
 
 interface RoomControlsProps {
   isMuted: boolean;
   isVideoOff: boolean;
   isScreenSharing: boolean;
-  handRaised: boolean;
-  handBusy?: boolean;
+  tanpuraOpen: boolean;
+  tanpuraPlaying: boolean;
   captionsOpen: boolean;
   reactionsOpen: boolean;
   moreOpen: boolean;
   onToggleMic: () => void;
   onToggleVideo: () => void;
   onToggleScreenShare: () => void;
-  onToggleHand: () => void;
+  onToggleTanpura: () => void;
   onToggleCaptions: () => void;
   onToggleReactions: () => void;
   onToggleMore: () => void;
@@ -37,7 +37,7 @@ export function RoomControls(props: RoomControlsProps) {
     <RoomIconButton label={props.isScreenSharing ? "Stop presenting" : "Present now"} active={props.isScreenSharing} onClick={props.onToggleScreenShare}><MonitorUp/></RoomIconButton>
     <RoomIconButton label="Send a reaction" active={props.reactionsOpen} aria-expanded={props.reactionsOpen} onClick={props.onToggleReactions}><Smile/></RoomIconButton>
     <RoomIconButton label="Captions" active={props.captionsOpen} className="meet-secondary-control" onClick={props.onToggleCaptions}><Captions/></RoomIconButton>
-    <RoomIconButton label={props.handRaised ? "Lower hand (Ctrl+Alt+H)" : "Raise hand (Ctrl+Alt+H)"} active={props.handRaised} aria-pressed={props.handRaised} disabled={props.handBusy} onClick={props.onToggleHand}><Hand/></RoomIconButton>
+    <RoomIconButton label={props.tanpuraPlaying ? "Tanpura — playing" : "Tanpura"} active={props.tanpuraOpen || props.tanpuraPlaying} aria-expanded={props.tanpuraOpen} onClick={props.onToggleTanpura}><Music2/></RoomIconButton>
     <RoomIconButton label="More options" active={props.moreOpen} aria-expanded={props.moreOpen} onClick={props.onToggleMore}><MoreVertical/></RoomIconButton>
     <RoomIconButton
       label={props.isLeaving ? "Ending meeting..." : "Leave call"}

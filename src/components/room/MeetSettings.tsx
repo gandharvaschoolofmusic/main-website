@@ -290,10 +290,6 @@ export function MeetSettings({
                   <dd>Ctrl + E</dd>
                 </div>
                 <div>
-                  <dt>Lesson participation</dt>
-                  <dd>Ctrl + Alt + H</dd>
-                </div>
-                <div>
                   <dt>Close panel or menu</dt>
                   <dd>Esc</dd>
                 </div>
