@@ -5,6 +5,7 @@ export interface UpiPaymentDetails {
   payeeName?: string;
   amount?: number;
   trackingCode?: string;
+  referenceId?: string;
   customNote?: string;
   includeAmount?: boolean;
   includeNote?: boolean;
@@ -24,15 +25,16 @@ export function sanitizeUpiNote(str: string): string {
 }
 
 /**
- * Builds compliant NPCI UPI URI scheme (upi://pay?...)
- * Crucial: 'pa' must contain literal '@' (NOT '%40') so UPI scanners (PhonePe, GPay, Paytm)
- * recognize the VPA handle without treating it as an invalid/expired code.
+ * Build a standard UPI payment request. tn is the human-readable note;
+ * tr identifies the payment request, independently of the note.
+ * App-specific rendering of a scanned note must be verified on the device.
  */
 export function buildUpiPaymentUri({
   upiId,
   payeeName,
   amount,
   trackingCode,
+  referenceId,
   customNote,
   includeAmount = true,
   includeNote = true,
@@ -61,11 +63,20 @@ export function buildUpiPaymentUri({
       : `${cleanName} Remuneration`);
   const cleanNote = sanitizeUpiNote(noteContent) || sanitizeUpiNote(`Session ${trackingCode || "payout"}`);
 
-  // Construct NPCI standard parameters manually to prevent URLSearchParams encoding '@' as '%40'
-  const queryParts: string[] = [`pa=${cleanUpi}`];
+  // Encode values once; preserve the familiar literal @ in the VPA.
+  const queryParts: string[] = [`pa=${encodeURIComponent(cleanUpi).replace(/%40/g, "@")}`];
 
   if (includePayeeName && cleanName) {
     queryParts.push(`pn=${encodeURIComponent(cleanName)}`);
+  }
+
+  const cleanReference = (referenceId || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 35);
+  if (cleanReference) {
+    queryParts.push(`tr=${cleanReference}`);
+  }
+
+  if (includeNote && cleanNote) {
+    queryParts.push(`tn=${encodeURIComponent(cleanNote)}`);
   }
 
   if (includeAmount && numAmount > 0) {
@@ -73,10 +84,6 @@ export function buildUpiPaymentUri({
   }
 
   queryParts.push("cu=INR");
-
-  if (includeNote && cleanNote) {
-    queryParts.push(`tn=${encodeURIComponent(cleanNote)}`);
-  }
 
   return `upi://pay?${queryParts.join("&")}`;
 }

@@ -26,9 +26,12 @@ async function checkQr(){
   await wait(()=>button('Pay Teacher'));button('Pay Teacher').click();await wait(()=>document.getElementById('upi-payment-description'));
   check(params().get('tn')===description() && description().includes('450.25'),'automatic session note retains decimal payout amount');
   check(params().get('pa')==='teacher@ybl' && params().get('am')==='450.25','payee and payment amount stay unchanged');
+  const firstReference=params().get('tr');
+  check(/^[a-zA-Z0-9]{32}$/.test(firstReference),'payment request includes a separate unique UPI reference');
   await checkQr();
   await change(document.getElementById('upi-payment-description'),'December lesson & practice');
   check(params().get('tn')==='December lesson practice' && description()===params().get('tn'),'edited description and exact normalized URI note match');
+  check(params().get('tr')===firstReference,'editing a note keeps the request reference stable');
   await checkQr();
   button('Copy description').click();await wait(()=>button('Description copied!'));
   check(window.upiTest.copied===params().get('tn'),'Copy description copies the exact text sent to PhonePe');
@@ -41,6 +44,9 @@ async function checkQr(){
   check(hostile.searchParams.getAll('am').length===1 && hostile.searchParams.get('am')==='10.00','description cannot inject amount parameters');
   const long=new URL(buildUpiPaymentUri({upiId:'teacher@ybl',customNote:'x'.repeat(100)}));
   check(long.searchParams.get('tn').length===45,'long notes use the same short length limit');
+  const encoded=new URL(buildUpiPaymentUri({upiId:'teacher@ybl&tn=wrong',amount:10,customNote:'Correct note',referenceId:'ref &am=999'}));
+  check(encoded.searchParams.getAll('tn').length===1 && encoded.searchParams.get('tn')==='Correct note' && encoded.searchParams.get('am')==='10.00','VPA and reference cannot override the note or amount');
+  check(!params().has('mc') && !params().has('tid') && !params().has('sign'),'request does not invent merchant codes, bank transaction IDs or signatures');
   check(new URL('http://local'+getInternalQrApiUrl(uri())).searchParams.get('data')===uri(),'QR URL round trips without stripping description');
   await delay(2100);window.upiTest.failClipboard=true;button('Copy description').click();
   await wait(()=>document.body.innerText.includes('Could not copy.'));
@@ -49,6 +55,7 @@ async function checkQr(){
   document.querySelector('[title="Close dialog"]').click();await wait(()=>!document.getElementById('upi-payment-description'));
   button('Pay Teacher').click();await wait(()=>document.getElementById('upi-payment-description'));
   check(document.getElementById('upi-payment-description').value==='' && params().get('tn').includes('SES1234567890'),'new payment opens with its own session description');
+  check(params().get('tr')!==firstReference,'reopening creates a fresh payment request reference');
   check(window.upiTest.writes===0,'editing/copying a description never marks paid or changes UPI details');
   window.upiDescriptionBrowserResult={checks};
 })().catch(error=>{window.upiDescriptionBrowserResult={error:error.stack};});

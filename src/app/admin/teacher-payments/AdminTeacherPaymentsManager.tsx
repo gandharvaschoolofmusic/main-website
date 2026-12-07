@@ -90,6 +90,7 @@ export function AdminTeacherPaymentsManager({
   const [transactionRef, setTransactionRef] = useState<string>("");
   const [payoutNotes, setPayoutNotes] = useState<string>("");
   const [paymentDescription, setPaymentDescription] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalSuccess, setModalSuccess] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -124,6 +125,7 @@ export function AdminTeacherPaymentsManager({
       payeeName: selectedSession?.teacherName,
       amount: customAmountRupees,
       trackingCode: selectedSession?.trackingCode,
+      referenceId: paymentReference,
       customNote: qrTransactionNote,
       includeAmount: includeAmountInQr,
       includeNote: true,
@@ -134,6 +136,7 @@ export function AdminTeacherPaymentsManager({
     selectedSession,
     customAmountRupees,
     qrTransactionNote,
+    paymentReference,
     includeAmountInQr,
   ]);
 
@@ -216,6 +219,9 @@ export function AdminTeacherPaymentsManager({
 
   // Open modal
   const handleOpenPayModal = (session: AdminSessionPayoutItem) => {
+    // One reference per opened payment request, stable while editing its note/amount.
+    // This is not the bank's UTR and must never mark the session paid.
+    setPaymentReference(crypto.randomUUID().replace(/-/g, ""));
     setSelectedSession(session);
     setModalUpiId(session.teacherUpiId || "");
     setUpiSaveMessage(null);
@@ -1418,7 +1424,7 @@ export function AdminTeacherPaymentsManager({
                         <Copy className="w-3.5 h-3.5"/>{copiedId === "payment-description" ? "Description copied!" : "Copy description"}
                       </button>
                       <p id="upi-description-help" className="text-[10px] text-body-muted leading-relaxed">
-                        This text is sent with both the QR and Pay via App. If PhonePe leaves its note blank, copy this description and paste it into the payment note before paying. Letters, numbers, spaces and decimal points; up to 45 characters.
+                        This text is sent with both the QR and Pay via App. If GPay or PhonePe leaves its note blank, copy this description and paste it into the payment note before paying. Letters, numbers, spaces and decimal points; up to 45 characters.
                       </p>
                     </div>
                   </div>
