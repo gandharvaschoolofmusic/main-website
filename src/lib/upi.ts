@@ -12,12 +12,12 @@ export interface UpiPaymentDetails {
 }
 
 /**
- * Clean string for standard UPI transaction note (max 45 chars, alphanumeric + spaces only).
- * Some bank switches reject hyphens, slashes, or special symbols in P2P transaction notes.
+ * Use a short payment note consistently in the URI, preview and clipboard.
+ * Keep decimal points so an amount such as 450.25 does not become 450 25.
  */
-function sanitizeUpiNote(str: string): string {
+export function sanitizeUpiNote(str: string): string {
   return str
-    .replace(/[^a-zA-Z0-9\s]/g, " ")
+    .replace(/[^a-zA-Z0-9.\s]/g, " ")
     .replace(/\s+/g, " ")
     .slice(0, 45)
     .trim();
@@ -59,7 +59,7 @@ export function buildUpiPaymentUri({
     (trackingCode
       ? `Session ${trackingCode.replace(/[^a-zA-Z0-9]/g, "")} ${cleanName}`
       : `${cleanName} Remuneration`);
-  const cleanNote = sanitizeUpiNote(noteContent);
+  const cleanNote = sanitizeUpiNote(noteContent) || sanitizeUpiNote(`Session ${trackingCode || "payout"}`);
 
   // Construct NPCI standard parameters manually to prevent URLSearchParams encoding '@' as '%40'
   const queryParts: string[] = [`pa=${cleanUpi}`];

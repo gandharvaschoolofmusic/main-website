@@ -43,6 +43,7 @@ import { markLessonPayoutAction } from "@/actions/admin";
 import { updateTeacherPaymentDetailsAction } from "@/actions/teacher";
 import {
   buildUpiPaymentUri,
+  sanitizeUpiNote,
   getInternalQrApiUrl,
   generateClientQrDataUrl,
 } from "@/lib/upi";
@@ -88,6 +89,7 @@ export function AdminTeacherPaymentsManager({
   const [customAmountRupees, setCustomAmountRupees] = useState<number>(800);
   const [transactionRef, setTransactionRef] = useState<string>("");
   const [payoutNotes, setPayoutNotes] = useState<string>("");
+  const [paymentDescription, setPaymentDescription] = useState("");
   const [modalError, setModalError] = useState<string | null>(null);
   const [modalSuccess, setModalSuccess] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -101,9 +103,7 @@ export function AdminTeacherPaymentsManager({
   } | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [qrLoading, setQrLoading] = useState<boolean>(false);
-  const [includeAmountInQr, setIncludeAmountInQr] = useState<boolean>(true);
-  const [includeNoteInQr, setIncludeNoteInQr] = useState<boolean>(true);
-  const [includeNameInQr, setIncludeNameInQr] = useState<boolean>(true);
+  const includeAmountInQr = true;
 
   // Clean UPI ID string
   const cleanModalUpi = modalUpiId.replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
@@ -113,8 +113,8 @@ export function AdminTeacherPaymentsManager({
   const qrTransactionNote = useMemo(() => {
     if (!selectedSession) return "";
     const sessionRef = selectedSession.trackingCode.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16);
-    return `Payout ${sessionRef} Rs ${Math.max(0, customAmountRupees)}`;
-  }, [selectedSession, customAmountRupees]);
+    return sanitizeUpiNote(paymentDescription) || sanitizeUpiNote(`Payout ${sessionRef} Rs ${Math.max(0, customAmountRupees)}`);
+  }, [selectedSession, customAmountRupees, paymentDescription]);
 
   // Auto-generate standard UPI payment URI dynamically based on current modal UPI ID
   const upiUri = useMemo(() => {
@@ -126,8 +126,8 @@ export function AdminTeacherPaymentsManager({
       trackingCode: selectedSession?.trackingCode,
       customNote: qrTransactionNote,
       includeAmount: includeAmountInQr,
-      includeNote: includeNoteInQr,
-      includePayeeName: includeNameInQr,
+      includeNote: true,
+      includePayeeName: true,
     });
   }, [
     cleanModalUpi,
@@ -135,8 +135,6 @@ export function AdminTeacherPaymentsManager({
     customAmountRupees,
     qrTransactionNote,
     includeAmountInQr,
-    includeNoteInQr,
-    includeNameInQr,
   ]);
 
   const qrApiUrl = useMemo(() => {
@@ -151,6 +149,7 @@ export function AdminTeacherPaymentsManager({
       return;
     }
     let active = true;
+    setQrDataUrl("");
     setQrLoading(true);
     generateClientQrDataUrl(upiUri, 360)
       .then((dataUrl) => {
@@ -204,10 +203,15 @@ export function AdminTeacherPaymentsManager({
   }, [completedSessions]);
 
   // Copy helper
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const copyToClipboard = async (text: string, id: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setCopiedId(null);
+      setModalError("Could not copy. Select the description text and copy it manually.");
+    }
   };
 
   // Open modal
@@ -218,6 +222,8 @@ export function AdminTeacherPaymentsManager({
     setCustomAmountRupees(session.payoutAmountRupees ?? session.payoutRateRupees ?? 800);
     setTransactionRef(session.payoutTransactionId || "");
     setPayoutNotes(session.payoutNotes || "");
+    setPaymentDescription("");
+    setCopiedId(null);
     setModalError(null);
     setModalSuccess(null);
   };
@@ -1387,7 +1393,7 @@ export function AdminTeacherPaymentsManager({
                     {/* Note / Remark */}
                     <div className="space-y-1">
                       <label className="text-[11px] font-semibold text-body">
-                        Payout Note / Remarks (Optional)
+                        Internal Payout Remarks (Optional)
                       </label>
                       <input
                         type="text"
@@ -1396,18 +1402,23 @@ export function AdminTeacherPaymentsManager({
                         placeholder="e.g. Disbursed via institutional PhonePe"
                         className="w-full rounded-xl bg-white border border-border-default px-3 py-2 text-xs text-heading focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 shadow-xs"
                       />
+                      <p className="text-[10px] text-body-muted">Saved in the portal only. Use Payment description below for the UPI app.</p>
                     </div>
 
                     {/* Auto-Description Details Box */}
                     <div className="rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-[11px] space-y-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-body block">
-                        Embedded QR Transaction Note
-                      </span>
-                      <p className="font-mono text-[10.5px] text-heading bg-white px-2 py-1 rounded border border-neutral-200 truncate">
+                      <label htmlFor="upi-payment-description" className="text-[10px] font-bold uppercase tracking-wider text-body block">
+                        Payment description
+                      </label>
+                      <input id="upi-payment-description" type="text" value={paymentDescription} onChange={event => setPaymentDescription(event.target.value)} maxLength={45} placeholder="Use automatic session description" aria-describedby="upi-description-help" className="w-full rounded-xl bg-white border border-border-default px-3 py-2 text-xs text-heading focus:outline-none focus:ring-2 focus:ring-primary/20"/>
+                      <p data-testid="upi-description-preview" className="font-mono text-[10.5px] text-heading bg-white px-2 py-1 rounded border border-neutral-200 break-words select-text">
                         {qrTransactionNote}
                       </p>
-                      <p className="text-[10px] text-body-muted leading-relaxed">
-                        The QR embeds this description, session reference, and amount in the UPI payment request.
+                      <button type="button" onClick={() => void copyToClipboard(qrTransactionNote, "payment-description")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold cursor-pointer">
+                        <Copy className="w-3.5 h-3.5"/>{copiedId === "payment-description" ? "Description copied!" : "Copy description"}
+                      </button>
+                      <p id="upi-description-help" className="text-[10px] text-body-muted leading-relaxed">
+                        This text is sent with both the QR and Pay via App. If PhonePe leaves its note blank, copy this description and paste it into the payment note before paying. Letters, numbers, spaces and decimal points; up to 45 characters.
                       </p>
                     </div>
                   </div>
