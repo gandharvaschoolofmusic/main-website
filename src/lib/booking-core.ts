@@ -258,6 +258,7 @@ export async function bookLessonCore(
 
             let lessonSource: LessonSource = LessonSource.TRIAL;
             let enrollmentId: string | null = null;
+            let customTeacherPayoutMinor: number | null = null;
 
             if (
               trialStatus.status === TrialStatus.ACTIVE &&
@@ -301,6 +302,7 @@ export async function bookLessonCore(
 
               lessonSource = LessonSource.ENROLLMENT;
               enrollmentId = activeEnrollment.id;
+              customTeacherPayoutMinor = activeEnrollment.customTeacherPayoutMinor;
 
               const newSessionsRemaining = activeEnrollment.sessionsRemaining - 1;
               const isCompleted = newSessionsRemaining === 0;
@@ -322,7 +324,7 @@ export async function bookLessonCore(
             }
 
             const trackingCode = await generateUniqueLessonTrackingCode(student.id, tx);
-            const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacherProfile, lessonSource);
+            const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacherProfile, lessonSource, customTeacherPayoutMinor);
 
             return await tx.lesson.create({
               data: {

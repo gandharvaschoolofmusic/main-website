@@ -116,6 +116,7 @@ export interface EnrollmentRecord {
   teacherId: string | null;
   teacherName: string | null;
   teacherPayoutRupees: number;
+  customTeacherPayoutMinor?: number | null;
   sessionsRemaining: number;
   sessionsTotal: number;
   status: EnrollmentStatus;
@@ -654,7 +655,7 @@ export function AdminEnrollmentsManager({
           status: l.status || "SCHEDULED",
           teacherId: l.teacherId || null,
           teacherName: l.teacherName || "Faculty Mentor",
-          payoutRupees: 500,
+          payoutRupees: (l.payoutAmountMinor ?? 0) / 100,
         }));
 
         setEnrollments((prev) =>
@@ -907,7 +908,8 @@ export function AdminEnrollmentsManager({
   // ─── 0. HELPER: EXECUTE APPROVE OR ALLOT (WITH OPTIONAL SCHEDULED SLOTS) ───
   const executeApproveOrAllot = async (
     ctx: PendingAllotScheduleContext,
-    slots?: Array<{ startsAt: string; durationMinutes: number }>
+    slots?: Array<{ startsAt: string; durationMinutes: number }>,
+    teacherPayoutRupees?: number | null
   ) => {
     if (!(await confirmEnrollment(ctx.studentName))) return;
     startTransition(async () => {
@@ -922,6 +924,7 @@ export function AdminEnrollmentsManager({
         paymentPlan: ctx.request?.paymentPlan as any,
         adminNotes: ctx.adminNotes,
         slots,
+        teacherPayoutRupees,
       });
 
       if (res.success && res.data) {
@@ -962,7 +965,7 @@ export function AdminEnrollmentsManager({
           status: l.status || "SCHEDULED",
           teacherId: l.teacherId || null,
           teacherName: l.teacherName || "Faculty Mentor",
-          payoutRupees: 500,
+          payoutRupees: (l.payoutAmountMinor ?? 0) / 100,
         }));
 
         const newEnr: EnrollmentRecord = {
@@ -993,7 +996,8 @@ export function AdminEnrollmentsManager({
           courseDurationWeeks: 12,
           teacherId: teacherObj?.id || null,
           teacherName: teacherObj?.name || null,
-          teacherPayoutRupees: teacherObj?.payoutRupees || 500,
+          teacherPayoutRupees: teacherPayoutRupees ?? teacherObj?.payoutRupees ?? 500,
+          customTeacherPayoutMinor: teacherPayoutRupees == null ? null : Math.round(teacherPayoutRupees * 100),
           sessionsRemaining: allotSessions > 0 ? allotSessions : (ctx.request?.courseSessionCount || 24),
           sessionsTotal:
             ctx.request?.courseSessionCount ||
@@ -1224,7 +1228,7 @@ export function AdminEnrollmentsManager({
           status: "SCHEDULED",
           teacherId: selectedTeacherId,
           teacherName: teacherObj?.name || "Assigned Faculty",
-          payoutRupees: teacherObj?.payoutRupees || 500,
+          payoutRupees: res.data.payoutAmountMinor / 100,
         };
 
         setEnrollments((prev) =>
@@ -1358,7 +1362,7 @@ export function AdminEnrollmentsManager({
                         teacherName: tObj?.name || "Assigned Faculty",
                         payoutRupees:
                           result.data?.payoutAmountMinor != null
-                            ? Math.round(result.data.payoutAmountMinor / 100)
+                            ? result.data.payoutAmountMinor / 100
                             : tObj?.payoutRupees || lesson.payoutRupees,
                       }
                     : lesson,
@@ -2520,12 +2524,11 @@ export function AdminEnrollmentsManager({
                                       ...item,
                                       teacherId: selectedTeacherId,
                                       teacherName: currentTeacher?.name || null,
-                                      teacherPayoutRupees: currentTeacher?.payoutRupees || 500,
+                                      teacherPayoutRupees: item.customTeacherPayoutMinor != null ? item.customTeacherPayoutMinor / 100 : currentTeacher?.payoutRupees ?? 500,
                                       lessons: item.lessons.map((l) => ({
                                         ...l,
                                         teacherId: selectedTeacherId,
                                         teacherName: currentTeacher?.name || "Assigned Faculty",
-                                        payoutRupees: currentTeacher?.payoutRupees || 500,
                                       })),
                                     }
                                   : item
@@ -3764,6 +3767,7 @@ export function AdminEnrollmentsManager({
 
       {/* ─── APPLE-DESIGN AUTO-SCHEDULE MODAL FOR ALLOTMENT ─── */}
       <AutoScheduleAllotModal
+        key={`${pendingAllotSchedule?.studentId}:${pendingAllotSchedule?.courseId}`}
         isOpen={!!pendingAllotSchedule}
         onClose={() => setPendingAllotSchedule(null)}
         studentName={pendingAllotSchedule?.studentName || ""}
@@ -3774,14 +3778,14 @@ export function AdminEnrollmentsManager({
           teachers.find((t) => t.id === pendingAllotSchedule?.teacherId)?.name
         }
         isPending={isPending}
-        onConfirmSchedule={(slots) => {
+        onConfirmSchedule={(slots, teacherPay) => {
           if (pendingAllotSchedule) {
-            executeApproveOrAllot(pendingAllotSchedule, slots);
+            executeApproveOrAllot(pendingAllotSchedule, slots, teacherPay);
           }
         }}
-        onConfirmWithoutSchedule={() => {
+        onConfirmWithoutSchedule={(teacherPay) => {
           if (pendingAllotSchedule) {
-            executeApproveOrAllot(pendingAllotSchedule, undefined);
+            executeApproveOrAllot(pendingAllotSchedule, undefined, teacherPay);
           }
         }}
       />

@@ -1,5 +1,6 @@
 "use client";
 
+import { teacherPayoutRupeesToMinor, MAX_TEACHER_PAYOUT_RUPEES } from "@/lib/custom-teacher-payout";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   CalendarClock,
@@ -261,6 +262,7 @@ export interface WeeklySchedulePickerProps {
   onChangePerSessionRate?: (rate: number) => void;
   sessionCount: number;
   compact?: boolean;
+  teacherPayControl?: React.ReactNode;
 }
 
 /**
@@ -285,6 +287,7 @@ export function WeeklySchedulePicker({
   onChangePerSessionRate,
   sessionCount,
   compact = false,
+  teacherPayControl,
 }: WeeklySchedulePickerProps) {
   // Cadence: 1, 2, or 3 sessions per week
   const [internalSessionsPerWeek, setInternalSessionsPerWeek] = useState<number>(sessionsPerWeek || 1);
@@ -501,6 +504,8 @@ export function WeeklySchedulePicker({
         </div>
       </div>
 
+      {teacherPayControl}
+
       {/* 2. Day of Week Selection (Pill Buttons) */}
       <div>
         <div className="flex items-center justify-between mb-2 flex-wrap gap-1">
@@ -691,8 +696,8 @@ interface AutoScheduleAllotModalProps {
   amountPaid: number;
   perSessionRate: number;
   assignedTeacherName?: string | null;
-  onConfirmSchedule: (slots: Array<{ startsAt: string; durationMinutes: number }>) => void;
-  onConfirmWithoutSchedule: () => void;
+  onConfirmSchedule: (slots: Array<{ startsAt: string; durationMinutes: number }>, teacherPayoutRupees: number | null) => void;
+  onConfirmWithoutSchedule: (teacherPayoutRupees: number | null) => void;
   isPending: boolean;
 }
 
@@ -712,6 +717,13 @@ export function AutoScheduleAllotModal({
   onConfirmWithoutSchedule,
   isPending,
 }: AutoScheduleAllotModalProps) {
+  const [teacherPayText, setTeacherPayText] = useState("");
+  useEffect(() => { if (isOpen) setTeacherPayText(""); }, [isOpen]);
+  const teacherPayRupees = teacherPayText.trim() === "" ? null : Number(teacherPayText);
+  let teacherPayError = "";
+  try { teacherPayoutRupeesToMinor(teacherPayRupees); }
+  catch { teacherPayError = "Enter a valid amount (0 or more), with up to 2 decimal places."; }
+
   const [customRate, setCustomRate] = useState<number>(perSessionRate || 800);
 
   useEffect(() => {
@@ -757,6 +769,7 @@ export function AutoScheduleAllotModal({
   if (!isOpen) return null;
 
   const handleScheduleSubmit = () => {
+    if (teacherPayError || isPending) return;
     const days = selectedDays.length > 0 ? selectedDays : [selectedDay];
     const slots = generateMultiDayWeeklySlots(
       startDate,
@@ -769,7 +782,7 @@ export function AutoScheduleAllotModal({
       durationMinutes: s.durationMinutes,
     }));
 
-    onConfirmSchedule(slots);
+    onConfirmSchedule(slots, teacherPayRupees);
   };
 
   return (
@@ -819,6 +832,21 @@ export function AutoScheduleAllotModal({
             amountPaid={amountPaid}
             perSessionRate={effectiveRate}
             onChangePerSessionRate={setCustomRate}
+            teacherPayControl={
+              <div className="rounded-2xl bg-purple-50/60 border border-purple-200/80 p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="schedule-teacher-pay" className="text-xs font-bold text-heading">Teacher pay / session</label>
+                  <span className="text-[9px] font-bold text-[#3C096C] bg-purple-100 px-2 py-1 rounded uppercase">{teacherPayRupees === null ? "Default" : "Custom"}</span>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl bg-white border border-purple-300 px-3 py-2 focus-within:ring-2 focus-within:ring-purple-200">
+                  <span className="text-sm font-bold text-[#3C096C]">₹</span>
+                  <input id="schedule-teacher-pay" aria-describedby="schedule-teacher-pay-help" aria-invalid={!!teacherPayError} type="number" min="0" max={MAX_TEACHER_PAYOUT_RUPEES} step="0.01" value={teacherPayText} disabled={isPending} onChange={event => setTeacherPayText(event.target.value)} placeholder="Default day/night rate" className="min-w-0 flex-1 text-sm font-semibold text-heading bg-transparent outline-none"/>
+                  <span className="text-xs text-body/70">/session</span>
+                </div>
+                <p id="schedule-teacher-pay-help" className="text-[11px] text-body/70">Applies to this student’s course, including future sessions. Leave blank to use the teacher’s day/night rates. Student fees and session count stay the same.</p>
+                {teacherPayError && <p role="alert" className="text-xs text-red-700">{teacherPayError}</p>}
+              </div>
+            }
             sessionCount={sessionCount}
           />
         </div>
@@ -827,8 +855,8 @@ export function AutoScheduleAllotModal({
         <div className="p-4 sm:p-5 border-t border-neutral-100 bg-neutral-50/80 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
           <button
             type="button"
-            onClick={onConfirmWithoutSchedule}
-            disabled={isPending}
+            onClick={() => onConfirmWithoutSchedule(teacherPayRupees)}
+            disabled={isPending || !!teacherPayError}
             className="text-xs font-semibold text-body hover:text-heading cursor-pointer disabled:opacity-50 order-2 sm:order-1"
           >
             Allot Course Without Scheduling Now
@@ -847,7 +875,7 @@ export function AutoScheduleAllotModal({
             <button
               type="button"
               onClick={handleScheduleSubmit}
-              disabled={isPending}
+              disabled={isPending || !!teacherPayError}
               className="px-5 py-2.5 rounded-xl bg-[#3C096C] hover:bg-[#2D0752] text-white text-xs font-bold transition-all shadow-xs active:scale-95 flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {isPending ? (

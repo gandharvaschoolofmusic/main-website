@@ -30,6 +30,7 @@ import { logger } from "@/lib/logger";
 import { generateUniqueLessonTrackingCode, getLessonTrackingId } from "@/lib/lesson-tracking";
 import { generateNextStudentId, generateNextTrialId, generateNextPaymentReceiptId } from "@/lib/id-generator";
 import { createNotification } from "@/actions/notifications";
+import { teacherPayoutRupeesToMinor } from "@/lib/custom-teacher-payout";
 import { calculateLessonPayoutMinor } from "@/lib/teacher-payout";
 import { formatToIST, formatInViewerTimezone } from "@/lib/timezone";
 import { invalidateLastKnownGood } from "@/lib/db-resilience";
@@ -230,7 +231,7 @@ export async function getEnrollmentScheduleAction(
           name: t.name || "Teacher",
           email: t.email,
           instruments: t.teacherProfile?.instruments || [],
-          payoutRupees: (t.teacherProfile?.payoutPerSession || 50000) / 100,
+          payoutRupees: (enrollment.customTeacherPayoutMinor ?? t.teacherProfile?.payoutPerSession ?? 50000) / 100,
         };
       }
     }
@@ -243,7 +244,7 @@ export async function getEnrollmentScheduleAction(
       status: l.status,
       teacherId: l.teacherId,
       teacherName: l.teacher?.name || "Assigned Teacher",
-      payoutRupees: (l.teacher?.teacherProfile?.payoutPerSession || 50000) / 100,
+      payoutRupees: (l.payoutAmountMinor ?? enrollment.customTeacherPayoutMinor ?? l.teacher?.teacherProfile?.payoutPerSession ?? 50000) / 100,
     }));
 
     return {
@@ -387,6 +388,7 @@ export async function reassignEnrollmentLessonTeacherAction(input: {
         startsAt: true,
         lessonSource: true,
         payoutStatus: true,
+        enrollment: { select: { customTeacherPayoutMinor: true } },
       },
     });
     if (!lesson || !lesson.enrollmentId) {
@@ -400,6 +402,7 @@ export async function reassignEnrollmentLessonTeacherAction(input: {
       lesson.startsAt,
       teacher.teacherProfile,
       lesson.lessonSource,
+      lesson.enrollment?.customTeacherPayoutMinor,
     );
 
     await db.lesson.update({
@@ -440,7 +443,7 @@ export async function scheduleEnrollmentLessonAction(input: {
   teacherId?: string;
   startsAt: string;
   durationMinutes?: number;
-}): Promise<AdminActionResponse<{ lessonId: string; trackingCode: string }>> {
+}): Promise<AdminActionResponse<{ lessonId: string; trackingCode: string; payoutAmountMinor: number }>> {
   try {
     await requireRole(Role.ADMIN);
 
@@ -486,7 +489,7 @@ export async function scheduleEnrollmentLessonAction(input: {
     }
 
     const trackingCode = await generateUniqueLessonTrackingCode(enrollment.studentId, db);
-    const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile);
+    const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile, LessonSource.ENROLLMENT, enrollment.customTeacherPayoutMinor);
 
     const lesson = await db.lesson.create({
       data: {
@@ -528,7 +531,7 @@ export async function scheduleEnrollmentLessonAction(input: {
 
     return {
       success: true,
-      data: { lessonId: lesson.id, trackingCode },
+      data: { lessonId: lesson.id, trackingCode, payoutAmountMinor },
     };
   } catch (error) {
     logger.error({ error, input }, "Error scheduling enrollment lesson");
@@ -586,7 +589,7 @@ export async function bulkScheduleEnrollmentLessonsAction(input: {
       if (isNaN(startsAtDate.getTime())) continue;
 
       const trackingCode = await generateUniqueLessonTrackingCode(enrollment.studentId, db);
-      const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile);
+      const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile, LessonSource.ENROLLMENT, enrollment.customTeacherPayoutMinor);
 
       await db.lesson.create({
         data: {
@@ -668,7 +671,7 @@ export async function rescheduleEnrollmentLessonAction(input: {
     // Automatically recalculate payout amount according to day/night lesson timing if not yet paid (trials = 0)
     const updatedPayoutMinor =
       lesson.payoutStatus !== TeacherPayoutStatus.PAID
-        ? calculateLessonPayoutMinor(startsAtDate, lesson.teacherProfile, lesson.lessonSource)
+        ? calculateLessonPayoutMinor(startsAtDate, lesson.teacherProfile, lesson.lessonSource, lesson.enrollment?.customTeacherPayoutMinor)
         : lesson.payoutAmountMinor;
 
     const updatePayload: Record<string, unknown> = {
@@ -833,7 +836,7 @@ export async function updateLessonDateTimeAdminAction(input: {
     // Automatically recalculate payout amount according to day/night lesson timing if not yet paid (trials = 0)
     const updatedPayoutMinor =
       lesson.payoutStatus !== TeacherPayoutStatus.PAID
-        ? calculateLessonPayoutMinor(startsAtDate, lesson.teacherProfile, lesson.lessonSource)
+        ? calculateLessonPayoutMinor(startsAtDate, lesson.teacherProfile, lesson.lessonSource, lesson.enrollment?.customTeacherPayoutMinor)
         : lesson.payoutAmountMinor;
 
     const isFuture = startsAtDate.getTime() > Date.now();
@@ -1301,11 +1304,12 @@ export async function saveFullEnrollmentPlanAction(input: {
 
     // Generate scheduled 1-on-1 lessons if slots provided and teacher allotted
     if (input.generatedSlots && input.generatedSlots.length > 0 && teacher && teacher.teacherProfile) {
+      const payoutEnrollment = await db.enrollment.findUnique({ where: { id: targetEnrollmentId }, select: { customTeacherPayoutMinor: true } });
       for (const slot of input.generatedSlots) {
         const slotDate = new Date(slot.startsAt);
         if (!isNaN(slotDate.getTime())) {
           const trackingCode = await generateUniqueLessonTrackingCode(student.id, db);
-          const payoutAmountMinor = calculateLessonPayoutMinor(slotDate, teacher.teacherProfile);
+          const payoutAmountMinor = calculateLessonPayoutMinor(slotDate, teacher.teacherProfile, LessonSource.ENROLLMENT, payoutEnrollment?.customTeacherPayoutMinor);
           await db.lesson.create({
             data: {
               teacherId: teacher.id,
@@ -2699,12 +2703,14 @@ export async function adminApproveAndAllotCourseAction(input: {
   sessionsRemaining?: number;
   feeRupees: number;
   paidRupees: number;
+  teacherPayoutRupees?: number | null;
   paymentPlan?: CoursePaymentPlan;
   adminNotes?: string | null;
   slots?: Array<{ startsAt: string; durationMinutes?: number }>;
 }): Promise<AdminActionResponse<{ enrollmentId: string; scheduledCount?: number; newLessons?: any[]; paymentReceiptCode?: string | null }>> {
   try {
     await requireRole(Role.ADMIN);
+    const customTeacherPayoutMinor = teacherPayoutRupeesToMinor(input.teacherPayoutRupees);
 
     const student = await db.user.findUnique({
       where: { id: input.studentId },
@@ -2750,6 +2756,7 @@ export async function adminApproveAndAllotCourseAction(input: {
           emiStatus,
           paymentPlan,
           convertedFromTrial: true,
+          customTeacherPayoutMinor,
           customFeeMinorUnits: Math.round(input.feeRupees * 100),
           adminNotes:
             input.adminNotes?.trim() ||
@@ -2825,6 +2832,7 @@ export async function adminApproveAndAllotCourseAction(input: {
       teacherName: string;
       studentId: string;
       studentName: string;
+      payoutAmountMinor: number;
     }> = [];
 
     if (input.slots && input.slots.length > 0 && input.teacherId) {
@@ -2838,7 +2846,7 @@ export async function adminApproveAndAllotCourseAction(input: {
           if (isNaN(startsAtDate.getTime())) continue;
 
           const trackingCode = await generateUniqueLessonTrackingCode(student.id, db);
-          const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile);
+          const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile, LessonSource.ENROLLMENT, enrollment.customTeacherPayoutMinor);
           const lesson = await db.lesson.create({
             data: {
               teacherId: teacher.id,
@@ -2866,6 +2874,7 @@ export async function adminApproveAndAllotCourseAction(input: {
             teacherName: teacher.name || "Faculty Mentor",
             studentId: student.id,
             studentName: student.name || "Student",
+            payoutAmountMinor,
           });
         }
       }
@@ -3042,6 +3051,7 @@ export async function markLessonPayoutAction(input: {
     const lesson = await db.lesson.findUnique({
       where: { id: input.lessonId },
       include: {
+        enrollment: { select: { customTeacherPayoutMinor: true } },
         teacherProfile: {
           select: { payoutPerSession: true, payoutDayRate: true, payoutNightRate: true },
         },
@@ -3056,7 +3066,7 @@ export async function markLessonPayoutAction(input: {
       const payoutAmount =
         input.amountMinor ??
         lesson.payoutAmountMinor ??
-        calculateLessonPayoutMinor(lesson.startsAt, lesson.teacherProfile, lesson.lessonSource);
+        calculateLessonPayoutMinor(lesson.startsAt, lesson.teacherProfile, lesson.lessonSource, lesson.enrollment?.customTeacherPayoutMinor);
 
       await db.lesson.update({
         where: { id: input.lessonId },
@@ -3348,6 +3358,7 @@ export async function adminRecordEnrollmentPaymentAction(input: {
       teacherName: string;
       studentId: string;
       studentName: string;
+      payoutAmountMinor: number;
     }> = [];
 
     if (input.slots && input.slots.length > 0 && enrollment.teacherId) {
@@ -3361,7 +3372,7 @@ export async function adminRecordEnrollmentPaymentAction(input: {
           if (isNaN(startsAtDate.getTime())) continue;
 
           const trackingCode = await generateUniqueLessonTrackingCode(enrollment.student.id, db);
-          const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile);
+          const payoutAmountMinor = calculateLessonPayoutMinor(startsAtDate, teacher.teacherProfile, LessonSource.ENROLLMENT, enrollment.customTeacherPayoutMinor);
           const lesson = await db.lesson.create({
             data: {
               teacherId: teacher.id,
@@ -3389,6 +3400,7 @@ export async function adminRecordEnrollmentPaymentAction(input: {
             teacherName: teacher.name || "Faculty Mentor",
             studentId: enrollment.student.id,
             studentName: enrollment.student.name || "Student",
+            payoutAmountMinor,
           });
         }
       }

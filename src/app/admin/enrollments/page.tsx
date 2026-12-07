@@ -21,7 +21,7 @@ export const metadata = {
 
 const getCachedAdminEnrollmentsData = unstable_cache(
   async () => {
-    return getResilientData("admin-enrollments-v6", async () => {
+    return getResilientData("admin-enrollments-v7", async () => {
       // Run ALL queries in parallel — cuts total time from sum(all) to max(slowest)
       const [dbCourses, dbTeachers, dbStudents, dbTrialLeads, dbEnrollments, dbCourseRequests] =
         await Promise.all([
@@ -127,6 +127,7 @@ const getCachedAdminEnrollmentsData = unstable_cache(
                 select: {
                   id: true,
                   trackingCode: true,
+                  payoutAmountMinor: true,
                   startsAt: true,
                   durationMinutes: true,
                   status: true,
@@ -222,7 +223,8 @@ const getCachedAdminEnrollmentsData = unstable_cache(
           courseDurationWeeks: e.course?.durationWeeks || 4,
           teacherId: e.teacherId,
           teacherName: assignedFaculty?.name || null,
-          teacherPayoutRupees: assignedFaculty?.payoutRupees || 800,
+          customTeacherPayoutMinor: e.customTeacherPayoutMinor,
+          teacherPayoutRupees: e.customTeacherPayoutMinor != null ? e.customTeacherPayoutMinor / 100 : assignedFaculty?.payoutRupees ?? 800,
           sessionsRemaining: e.sessionsRemaining,
           sessionsTotal: e.course?.sessionCount || e.sessionsRemaining || 0,
           status: e.status,
@@ -236,7 +238,7 @@ const getCachedAdminEnrollmentsData = unstable_cache(
             status: l.status,
             teacherId: l.teacherId,
             teacherName: (l.teacherId ? teacherMap.get(l.teacherId)?.name : null) || assignedFaculty?.name || "Assigned Faculty",
-            payoutRupees: (l.teacherId ? teacherMap.get(l.teacherId)?.payoutRupees : null) || assignedFaculty?.payoutRupees || 800,
+            payoutRupees: l.payoutAmountMinor != null ? l.payoutAmountMinor / 100 : e.customTeacherPayoutMinor != null ? e.customTeacherPayoutMinor / 100 : (l.teacherId ? teacherMap.get(l.teacherId)?.payoutRupees : null) ?? assignedFaculty?.payoutRupees ?? 800,
           })),
           payment: e.payment ? {
             id: e.payment.id,
@@ -351,7 +353,7 @@ const getCachedAdminEnrollmentsData = unstable_cache(
       };
     });
   },
-  ["admin-enrollments-data-v6"],
+  ["admin-enrollments-data-v7"],
   { revalidate: 30, tags: ["admin-enrollments", "enrollments"] }
 );
 
@@ -379,13 +381,13 @@ export default async function AdminEnrollmentsPage(props: {
     data = await getCachedAdminEnrollmentsData();
   } catch (err) {
     console.error("[AdminEnrollmentsPage] Failed to load cached enrollments data, using fallback:", err);
-    const fallback = getLastKnownGood<typeof data>("admin-enrollments-v6");
+    const fallback = getLastKnownGood<typeof data>("admin-enrollments-v7");
     if (fallback) data = fallback;
   }
 
   // Safety net: if students array is empty, check resilient cache for last known good data
   if (!data.formattedStudents || data.formattedStudents.length === 0) {
-    const fallback = getLastKnownGood<typeof data>("admin-enrollments-v6");
+    const fallback = getLastKnownGood<typeof data>("admin-enrollments-v7");
     if (fallback && fallback.formattedStudents.length > 0) {
       data = fallback;
     }

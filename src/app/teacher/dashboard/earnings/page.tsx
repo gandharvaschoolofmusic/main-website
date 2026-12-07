@@ -61,7 +61,7 @@ export default async function TeacherEarningsPage() {
 
   const initialItems: TeacherPayoutItem[] = lessons.map((l: any) => {
     const isPaid = l.payoutStatus === "PAID";
-    const amountRupees = (l.payoutAmountMinor ? l.payoutAmountMinor : payoutPerSession) / 100;
+    const amountRupees = (l.payoutAmountMinor ?? l.enrollment?.customTeacherPayoutMinor ?? payoutPerSession) / 100;
 
     return {
       id: l.id,

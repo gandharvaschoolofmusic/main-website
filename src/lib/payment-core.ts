@@ -491,6 +491,7 @@ export async function scheduleEnrollmentLessonsCore(
   },
 ) {
   const { enrollmentId, studentId, courseId } = params;
+  const payoutEnrollment = await tx.enrollment.findUnique({ where: { id: enrollmentId }, select: { customTeacherPayoutMinor: true } });
 
   const fullCourse = await tx.course.findUnique({
     where: { id: courseId },
@@ -582,7 +583,7 @@ export async function scheduleEnrollmentLessonsCore(
 
       // Generate unique tracking code for payment & payout auditing
       const trackingCode = await generateUniqueLessonTrackingCode(studentId, tx);
-      const payoutAmountMinor = calculateLessonPayoutMinor(startsAt, teacherProfileObj);
+      const payoutAmountMinor = calculateLessonPayoutMinor(startsAt, teacherProfileObj, LessonSource.ENROLLMENT, payoutEnrollment?.customTeacherPayoutMinor);
 
       const lesson = await tx.lesson.create({
         data: {
@@ -609,7 +610,7 @@ export async function scheduleEnrollmentLessonsCore(
     for (let i = 1; i <= totalSessions; i++) {
       const startsAt = new Date(baseStartDate.getTime() + (i - 1) * 7 * 86400000);
       const trackingCode = await generateUniqueLessonTrackingCode(studentId, tx);
-      const payoutAmountMinor = calculateLessonPayoutMinor(startsAt, fallbackTeacherProfile);
+      const payoutAmountMinor = calculateLessonPayoutMinor(startsAt, fallbackTeacherProfile, LessonSource.ENROLLMENT, payoutEnrollment?.customTeacherPayoutMinor);
 
       const lesson = await tx.lesson.create({
         data: {

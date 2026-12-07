@@ -90,10 +90,15 @@ export function calculateLessonPayoutMinor(
     payoutNightRate?: number | null;
     payoutPerSession?: number | null;
   } | null,
-  lessonSource?: string | null
+  lessonSource?: string | null,
+  customTeacherPayoutMinor?: number | null
 ): number {
   if (lessonSource === "TRIAL") {
     return 0;
+  }
+
+  if (customTeacherPayoutMinor != null && Number.isInteger(customTeacherPayoutMinor) && customTeacherPayoutMinor >= 0) {
+    return customTeacherPayoutMinor;
   }
 
   const isDay = isDayTimeSlot(startsAt);

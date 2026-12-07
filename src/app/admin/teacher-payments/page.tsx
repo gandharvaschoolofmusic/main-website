@@ -62,9 +62,9 @@ async function getAdminTeacherPaymentsData(adminTimezone: string) {
 
     const formattedSessions: AdminSessionPayoutItem[] = lessons.map((l) => {
       const isPaid = l.payoutStatus === "PAID";
-      const computedMinor = calculateLessonPayoutMinor(l.startsAt, l.teacherProfile, l.lessonSource);
+      const computedMinor = calculateLessonPayoutMinor(l.startsAt, l.teacherProfile, l.lessonSource, l.enrollment?.customTeacherPayoutMinor);
       const rateRupees = computedMinor / 100;
-      const amountRupees = (l.payoutAmountMinor || computedMinor) / 100;
+      const amountRupees = (l.payoutAmountMinor ?? computedMinor) / 100;
 
       return {
         id: l.id,

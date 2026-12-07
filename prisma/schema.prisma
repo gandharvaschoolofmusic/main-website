@@ -397,6 +397,7 @@ model Enrollment {
   completedAt       DateTime?         @db.Timestamptz(6)
   adminNotes        String?
   customFeeMinorUnits Int?
+  customTeacherPayoutMinor Int?
   emiStatus         CourseEmiStatus   @default(NOT_APPLICABLE)
   paymentPlan       CoursePaymentPlan @default(FULL_PAYMENT)
   convertedFromTrial Boolean          @default(false)

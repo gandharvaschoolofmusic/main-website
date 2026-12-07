@@ -215,7 +215,7 @@ export function AdminTeacherPaymentsManager({
     setSelectedSession(session);
     setModalUpiId(session.teacherUpiId || "");
     setUpiSaveMessage(null);
-    setCustomAmountRupees(session.payoutAmountRupees || session.payoutRateRupees || 800);
+    setCustomAmountRupees(session.payoutAmountRupees ?? session.payoutRateRupees ?? 800);
     setTransactionRef(session.payoutTransactionId || "");
     setPayoutNotes(session.payoutNotes || "");
     setModalError(null);
@@ -560,7 +560,7 @@ export function AdminTeacherPaymentsManager({
       s.studentEmail,
       `"${s.courseTitle.replace(/"/g, '""')}"`,
       s.lessonStatus,
-      s.payoutAmountRupees || s.payoutRateRupees,
+      s.payoutAmountRupees ?? s.payoutRateRupees,
       s.payoutStatus,
       s.payoutPaidAtFormatted || "N/A",
       s.payoutTransactionId || "N/A",
