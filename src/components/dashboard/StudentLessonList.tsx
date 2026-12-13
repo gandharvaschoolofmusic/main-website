@@ -58,7 +58,7 @@ export function StudentLessonList({
   const upcomingLessons = lessons.filter((l) => {
     const endsAtTime = new Date(l.endsAt).getTime();
     return (l.status === "SCHEDULED" || l.status === "RESCHEDULED") && endsAtTime >= now;
-  });
+  }).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 
   const pastLessons = lessons.filter((l) => {
     const endsAtTime = new Date(l.endsAt).getTime();

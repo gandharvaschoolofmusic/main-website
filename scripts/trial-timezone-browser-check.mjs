@@ -11,6 +11,7 @@ import tailwind from "@tailwindcss/postcss";
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const mocks = {
+  "@/lib/synced-time": "export const getSyncedInternetTime=()=>window.trialTest.now;export const useSyncedTime=getSyncedInternetTime;",
   "@/actions/trial": "export const createTrialRequestAction=async input=>{window.trialTest.bookings.push(input);return {success:true};};",
   "@/actions/auth": "export const sendPhoneOtpAction=async()=>({success:true});export const verifyPhoneOtpForSignupAction=async()=>({success:true});",
   "@/lib/firebase": "export const isFirebaseConfigured=()=>false;export const createRecaptchaVerifier=()=>null;export const clearRecaptchaVerifier=()=>{};export const sendFirebaseOtp=async()=>null;export const confirmFirebaseOtp=async()=>null;",

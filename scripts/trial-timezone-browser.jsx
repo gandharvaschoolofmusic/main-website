@@ -13,7 +13,7 @@ const insist = (condition, message) => { if (!condition) throw Error(message); c
 const button = text => [...document.querySelectorAll("button")].find(el => el.textContent.trim() === text);
 const root = createRoot(document.querySelector("main"));
 async function run() {
-  window.trialTest = { calls: [], bookings: [] };
+  window.trialTest = { calls: [], bookings: [], now:Date.parse("2026-11-23T15:30:00Z") };
   const lead = { id: "timezone-test", studentId: "student", studentName: "Timezone Test", studentEmail: "test@example.test",
     country: "India", timezone: "America/New_York", category: "Instruments", instrument: "Piano", preferredTimeSlot: "11:30 AM",
     requestedStartsAt: "2026-11-23T16:30:00.000Z", formattedTime: "Old student-time cache", ageGroup: "ADULT", status: "PENDING",
@@ -44,12 +44,24 @@ async function run() {
 
   root.render(<BookTrialClient currentUser={{ id: "student", name: "Student", email: "test@example.test", timezone: "America/New_York", phone: "+16466217008", phoneVerified: true }} />);
   await until(() => document.querySelector(".trial-course"), "Booking form did not load");
+  const icons=["Flute","Violin","Tabla"].map(name=>[...document.querySelectorAll(".trial-course")].find(el=>el.querySelector("strong").textContent===name).querySelector(".trial-course-icon svg").innerHTML);
+  insist(new Set(icons).size===3,"distinct flute, violin and tabla graphics");
   document.querySelector(".trial-course").click(); await delay(50);
   button("Choose a time").click();
   await until(() => document.querySelector(".trial-time-note"), "Student schedule did not open");
   insist(document.querySelector(".trial-time-note").textContent.includes("United States · New York · ET"), "student booking screen labels the same timezone it submits");
+  insist(button("10:00 AM").disabled && button("10:30 AM").disabled && !button("11:00 AM").disabled,"past and current quick picks disabled");
+  insist(document.querySelector("#trialMinuteSelect").value==="35" && document.querySelector('#trialMinuteSelect option[value="30"]').disabled,"next valid five-minute slot and expired minutes");
+  button("11:00 AM").click(); await delay(50);
   button("Your details").click();
   await until(() => document.querySelector("form.trial-details"), "Student details did not open");
+  window.trialTest.now=Date.parse("2026-11-23T16:00:00Z");
+  document.querySelector("form.trial-details").requestSubmit();
+  await until(()=>document.querySelector(".trial-time-note"),"Expired selection was not returned to schedule");
+  insist(!window.trialTest.bookings.length && button("11:00 AM").disabled,"expired slot blocked while entering details");
+  button("11:30 AM").click(); await delay(50);
+  button("Your details").click();
+  await until(()=>document.querySelector("form.trial-details"),"Student details did not reopen");
   document.querySelector("form.trial-details").requestSubmit();
   await until(() => window.trialTest.bookings.length, "Student booking was not submitted: " + document.body.textContent.slice(-700));
   insist(window.trialTest.bookings[0].timezone === "America/New_York", "student booking submits the displayed saved timezone rather than browser timezone");

@@ -36,8 +36,12 @@ const bundle = await build({ stdin: { contents: `export {createTrialRequestActio
 const mod = { exports: {} };
 new Function("require", "module", "exports", bundle.outputFiles[0].text)(createRequire(import.meta.url), mod, mod.exports);
 const { createTrialRequestAction: book, LessonPage, AdminOverviewClient } = mod.exports;
-const input = { category: "Instruments", instrument: "Piano", requestedDate: "2026-12-05", timeSlot: "10:00 AM", timezone: "America/Chicago",
+const input = { category: "Instruments", instrument: "Piano", requestedDate: new Date(Date.now()+172800000).toISOString().slice(0,10), timeSlot: "10:00 AM", timezone: "America/Chicago",
   ageGroup: "Adults", studentName: "Test Student", studentEmail: "test@example.com", gender: "Female", leadSource: "Facebook" };
+for (const patch of [{requestedDate:"2000-01-01"},{timeSlot:"13:10 PM"},{timezone:"bad/zone"},{requestedDate:"2099-02-30"}]) {
+  assert.equal((await book({...input,...patch})).invalidTime,true);
+}
+assert.equal(state.bookings.length + state.updates.length,0);
 assert.equal((await book(input)).success, true);
 assert.equal(state.updates.at(-1).data.gender, "Female");
 assert.equal(state.updates.at(-1).where.id, "student");

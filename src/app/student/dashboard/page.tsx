@@ -50,28 +50,21 @@ export default async function StudentDashboardPage() {
         orderBy: { startedAt: "desc" },
       }),
       db.lesson.findMany({
-          omit: { attendanceLogs: true, chatLogs: true },
         where: {
           studentId: user.id,
         },
-        include: {
-          teacher: {
-            select: {
-              name: true,
-              email: true,
-              timezone: true,
-            },
-          },
-          teacherProfile: {
-            select: {
-              id: true,
-            },
-          },
+        // Limit the payload, not the number of future sessions. A descending
+        // take here could drop the next class before the Upcoming tab sorts it.
+        select: {
+          id: true, trackingCode: true, instrument: true, startsAt: true,
+          durationMinutes: true, status: true, lessonSource: true,
+          cancelledBy: true, cancelledAt: true, recordingUrl: true,
+          teacher: { select: { name: true } },
+          teacherProfile: { select: { id: true } },
         },
         orderBy: {
           startsAt: "desc",
         },
-        take: 60,
       }),
       db.trialRequest.findMany({
         where: {

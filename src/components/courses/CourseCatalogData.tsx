@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Mic, Music } from "lucide-react";
+import { InstrumentIcon } from "./InstrumentIcon";
 
 export interface CatalogItem {
   id: string;
@@ -238,39 +239,9 @@ export function CategoryIcon({
         </svg>
       );
     case "flute":
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="w-5 h-5"
-        >
-          <path d="M4 20L20 4" />
-          <circle cx="8.5" cy="15.5" r="1" fill="currentColor" />
-          <circle cx="11.5" cy="12.5" r="1" fill="currentColor" />
-          <circle cx="14.5" cy="9.5" r="1" fill="currentColor" />
-          <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
-        </svg>
-      );
     case "violin":
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="w-5 h-5"
-        >
-          <path d="M15 5l4-4M17 1l2 2" />
-          <path d="M14 6l-2 2c-.5.5-.5 1.2 0 1.7.8.8.8 2 0 2.8-.5.5-.5 1.2 0 1.7l1.5 1.5c-2 2-4.5 3-6.5 2s-1-4.5 1-6.5l1.5 1.5c.5.5 1.2.5 1.7 0 .8-.8 2-.8 2.8 0 .5.5 1.2.5 1.7 0l2-2" />
-          <circle cx="9" cy="15" r="1.2" fill="currentColor" />
-        </svg>
-      );
+    case "tabla":
+      return <InstrumentIcon type={type} />;
     case "ukulele":
       return (
         <svg
@@ -288,25 +259,7 @@ export function CategoryIcon({
           <path d="M12 12l4-4" />
         </svg>
       );
-    case "tabla":
-      return (
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="w-5 h-5"
-        >
-          <ellipse cx="8" cy="8" rx="4.5" ry="2.5" />
-          <path d="M3.5 8v6c0 2 2 3.5 4.5 3.5s4.5-1.5 4.5-3.5V8" />
-          <circle cx="8" cy="8" r="1.5" fill="currentColor" fillOpacity="0.4" />
-          <ellipse cx="17" cy="11" rx="4" ry="2.2" />
-          <path d="M13 11v5c0 1.8 1.8 3 4 3s4-1.2 4-3v-5" />
-          <circle cx="17" cy="11" r="1.2" fill="currentColor" fillOpacity="0.4" />
-        </svg>
-      );
+
     case "westernVocals":
       return <Mic className="w-5 h-5 stroke-[2]" />;
     case "hindustani":

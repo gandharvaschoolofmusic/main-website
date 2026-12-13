@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
 
 // Exercise the actual booking parser and admin page with DB/auth boundaries mocked.
-const trialSource = await readFile("src/actions/trial.ts", "utf8");
-const parser = trialSource.slice(trialSource.indexOf("function parseDateTimeToUTC("), trialSource.indexOf("/**\n * Creates a trial"));
 const state = globalThis.trialTimezoneTest = { requests: [] };
 const mocks = {
   "@/lib/auth-helpers": "export const requireRole=async()=>{};",
@@ -15,7 +12,7 @@ const mocks = {
   "./AdminTrialsManager": "export const AdminTrialsManager=()=>null;",
 };
 const bundle = await build({
-  stdin: { contents: `import {fromZonedTime} from 'date-fns-tz';${parser}\nexport {parseDateTimeToUTC};export * from './src/lib/timezone';export {default as adminPage} from './src/app/admin/trials/page';`, resolveDir: process.cwd(), loader: "tsx" },
+  stdin: { contents: `export * from './src/lib/trial-time';export * from './src/lib/timezone';export {default as adminPage} from './src/app/admin/trials/page';`, resolveDir: process.cwd(), loader: "tsx" },
   bundle: true, write: false, platform: "node", format: "cjs", packages: "external",
   plugins: [{ name: "boundaries", setup(b) {
     b.onResolve({ filter: /.*/ }, a => mocks[a.path] ? { path: a.path, namespace: "mock" } : undefined);
@@ -29,6 +26,10 @@ const originalTZ = process.env.TZ;
 try {
   for (const hostTZ of ["UTC", "America/Los_Angeles", "Asia/Kolkata"]) {
     process.env.TZ = hostTZ;
+    assert.equal(api.parseDateTimeToUTC("2027-03-14","2:30 AM","America/Los_Angeles"),null);
+    assert.equal(api.trialDaySlots("2027-03-14","America/Los_Angeles").length,276);
+    assert.equal(api.parseDateTimeToUTC("2026-12-14","12:00 AM","Asia/Kolkata").toISOString(),"2026-12-13T18:30:00.000Z");
+    assert.equal(api.parseDateTimeToUTC("2026-12-14","12:00 PM","Asia/Kolkata").toISOString(),"2026-12-14T06:30:00.000Z");
     for (const [day, time, utc, ist, abbreviation] of [
       ["2026-11-23", "11:30 AM", "2026-11-23T16:30:00.000Z", "Nov 23, 2026 at 10:00 PM IST", "EST"],
       ["2026-07-23", "11:30 AM", "2026-07-23T15:30:00.000Z", "Jul 23, 2026 at 9:00 PM IST", "EDT"],

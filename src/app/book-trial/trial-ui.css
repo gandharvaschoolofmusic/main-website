@@ -46,6 +46,7 @@
 .trial-popular-btn{display:inline-flex;align-items:center;padding:8px 16px;border:1px solid var(--entry-line);border-radius:10px;background:#ffffff;font-family:inherit;font-size:13px;font-weight:600;color:var(--color-heading);cursor:pointer;transition:all 0.15s ease}
 .trial-popular-btn:hover{border-color:#b9a8cc;background:#fcfaff}
 .trial-popular-btn:active{transform:scale(0.96)}
+.trial-dates button:disabled,.trial-popular-btn:disabled,.trial-ampm-btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
 .trial-popular-btn.active{background:var(--color-primary-subtle);border-color:var(--color-primary);color:var(--color-primary);font-weight:700;box-shadow:inset 0 0 0 1px var(--color-primary)}
 .trial-time-note{display:flex;align-items:center;gap:8px;color:var(--entry-muted);font-size:12px;margin-top:18px}.trial-error{display:flex;gap:10px;border-radius:10px;background:var(--color-error-muted);color:#a31919;padding:14px;font-size:13px;margin-bottom:20px}
 .trial-details .grid>button[aria-pressed]{border:1px solid var(--entry-line);background:#fff;box-shadow:none;cursor:pointer}.trial-details .grid>button[aria-pressed=true]{border-color:var(--color-primary);background:var(--color-primary-subtle);box-shadow:inset 0 0 0 1px var(--color-primary)}

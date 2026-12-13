@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { TrialRequestStatus, Role, TrialStatus, NotificationType, EnrollmentStatus } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { fromZonedTime } from "date-fns-tz";
+import { futureTrialMessage, parseDateTimeToUTC } from "@/lib/trial-time";
 import {
   normalizePhoneNumber,
   isValidPhoneNumber,
@@ -38,43 +38,7 @@ const CreateTrialRequestSchema = z.object({
 export type CreateTrialRequestInput = z.infer<typeof CreateTrialRequestSchema>;
 
 
-/**
- * Parses date string (YYYY-MM-DD) and 12-hour time string ("10:30 AM" or "04:00 PM")
- * in the student's local timezone and converts to a proper UTC Date.
- *
- * Previously this appended "Z" to the ISO string, incorrectly treating the local
- * wall-clock time as UTC. Now it uses fromZonedTime to correctly offset.
- */
-function parseDateTimeToUTC(dateStr: string, timeStr: string, timezone: string): Date {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  const match = timeStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  
-  let hours = 10;
-  let minutes = 0;
-  if (match) {
-    hours = parseInt(match[1], 10);
-    minutes = parseInt(match[2], 10);
-    const meridiem = match[3].toUpperCase();
-    if (meridiem === "PM" && hours < 12) hours += 12;
-    if (meridiem === "AM" && hours === 12) hours = 0;
-  }
-
-  // Build a local wall-clock datetime string (no Z suffix — this is local time)
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const localDateTimeStr = `${year}-${pad(month)}-${pad(day)}T${pad(hours)}:${pad(minutes)}:00`;
-
-  // Convert from the student's timezone to UTC
-  try {
-    const utcDate = fromZonedTime(localDateTimeStr, timezone);
-    if (isNaN(utcDate.getTime())) {
-      return new Date(Date.now() + 24 * 3600 * 1000);
-    }
-    return utcDate;
-  } catch {
-    // fallback if timezone is invalid
-    return new Date(Date.now() + 24 * 3600 * 1000);
-  }
-}
+const invalidTime = { success: false, error: futureTrialMessage, invalidTime: true } as const;
 
 /**
  * Creates a trial lesson request from the student booking wizard.
@@ -84,6 +48,8 @@ function parseDateTimeToUTC(dateStr: string, timeStr: string, timezone: string):
 export async function createTrialRequestAction(input: CreateTrialRequestInput) {
   try {
     const validated = CreateTrialRequestSchema.parse(input);
+    const requestedStartsAt = parseDateTimeToUTC(validated.requestedDate, validated.timeSlot, validated.timezone);
+    if (!requestedStartsAt || requestedStartsAt.getTime() <= Date.now()) return invalidTime;
     const currentUser = await getCurrentUser();
 
     let studentUserId: string;
@@ -343,17 +309,14 @@ export async function createTrialRequestAction(input: CreateTrialRequestInput) {
       };
     }
 
-    const requestedStartsAt = parseDateTimeToUTC(
-      validated.requestedDate,
-      validated.timeSlot,
-      validated.timezone
-    );
+
 
     const trialCustomId = await generateNextTrialId(db);
 
     if (validated.gender) {
       await db.user.update({ where: { id: studentUserId }, data: { gender: validated.gender } });
     }
+    if (requestedStartsAt.getTime() <= Date.now()) return invalidTime;
     const trialRequest = await db.trialRequest.create({
       data: {
         customId: trialCustomId,

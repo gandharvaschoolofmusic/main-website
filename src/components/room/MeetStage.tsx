@@ -29,7 +29,7 @@ export function MeetStage({ layout, pinned, onPin, mirror, showSelf, partnerName
 
 function MeetTile({ track, pinned, onPin, mirror }: { track: TrackReferenceOrPlaceholder; pinned: boolean; onPin: () => void; mirror: boolean }) {
   const speaking = useIsSpeaking(track.participant);
-  const [fit, setFit] = useState(false);
+  const [fit, setFit] = useState(true);
   const [flip, setFlip] = useState(false);
   const isScreen = track.source === Track.Source.ScreenShare;
   const isSecondary = track.publication?.trackName === "secondary-camera";

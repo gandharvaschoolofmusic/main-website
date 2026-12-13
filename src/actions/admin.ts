@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { recordingActivitySnapshot } from "@/lib/recording-activity";
 import { recordingSummary } from "@/lib/recording-parts";
+import { futureTrialMessage } from "@/lib/trial-time";
 import { enrollmentPaidMinor } from "@/lib/enrollment-payments";
 import { requireRole } from "@/lib/auth-helpers";
 import {
@@ -841,6 +842,9 @@ export async function updateLessonDateTimeAdminAction(input: {
         : lesson.payoutAmountMinor;
 
     const isFuture = startsAtDate.getTime() > Date.now();
+    if (lesson.trialRequest && !isFuture && startsAtDate.getTime() !== lesson.startsAt.getTime()) {
+      return { success: false, error: futureTrialMessage };
+    }
     // If admin explicitly provided a status, use it; otherwise determine based on timing/reschedule
     const newStatus =
       input.status ||
@@ -2269,6 +2273,8 @@ export async function allotTrialTeacherAction(input: {
       finalStartsAt = parsedDate;
     }
 
+    if (!(finalStartsAt.getTime() > Date.now())) return { success: false, error: futureTrialMessage };
+
     const duration = input.durationMinutes && input.durationMinutes > 0 ? input.durationMinutes : 60;
 
     const lesson = await db.$transaction(async (tx) => {
@@ -2566,6 +2572,7 @@ export async function updateTrialLeadStatusAction(input: {
       updateData.status = TrialRequestStatus.COMPLETED;
     }
     if (input.requestedStartsAt !== undefined) {
+      if (!(Date.parse(input.requestedStartsAt) > Date.now())) return { success: false, error: futureTrialMessage };
       updateData.requestedStartsAt = new Date(input.requestedStartsAt);
     }
 
@@ -2955,6 +2962,8 @@ export async function createAdminTrialLeadAction(input: {
 }): Promise<AdminActionResponse<{ trialRequestId: string; customId?: string | null }>> {
   try {
     await requireRole(Role.ADMIN);
+    const validStartsAt = new Date(input.requestedStartsAt);
+    if (!(validStartsAt.getTime() > Date.now())) return { success: false, error: futureTrialMessage };
 
     const email = input.studentEmail.trim().toLowerCase();
     let student = await db.user.findUnique({
@@ -2998,11 +3007,9 @@ export async function createAdminTrialLeadAction(input: {
       }
     }
 
-    const startsAt = new Date(input.requestedStartsAt);
-    const validStartsAt = !isNaN(startsAt.getTime()) ? startsAt : new Date();
-
     const trialCustomId = await generateNextTrialId(db);
 
+    if (validStartsAt.getTime() <= Date.now()) return { success: false, error: futureTrialMessage };
     const trial = await db.trialRequest.create({
       data: {
         customId: trialCustomId,

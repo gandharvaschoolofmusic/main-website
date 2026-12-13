@@ -2,7 +2,9 @@
 
 import { useState, useTransition, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
-import { formatTimezoneLabel, getTimezoneAbbr, getLocalDateString, isValidTimezone, projectTeacherSlotToUtc } from "@/lib/timezone";
+import { formatTimezoneLabel, getTimezoneAbbr, getLocalDateString, isValidTimezone } from "@/lib/timezone";
+import { getSyncedInternetTime, useSyncedTime } from "@/lib/synced-time";
+import { futureTrialMessage, trialDaySlots, trialMinute, trialSlotLabel } from "@/lib/trial-time";
 import { BookingSummary } from "@/components/auth/BookingSummary";
 import {
   CheckCircle2,
@@ -21,8 +23,9 @@ import {
   Mic,
   X,
   Sparkles,
-  Piano, Guitar, Drum, Footprints, ArrowLeft, ChevronDown,
+  Piano, Guitar, Footprints, ArrowLeft, ChevronDown,
 } from "lucide-react";
+import { InstrumentIcon } from "@/components/courses/InstrumentIcon";
 import { formatInternationalE164 } from "@/lib/phone-utils";
 import { createTrialRequestAction } from "@/actions/trial";
 import { TRIAL_GENDERS, TRIAL_REFERRAL_SOURCES } from "@/lib/trial-details";
@@ -237,9 +240,10 @@ export const CATALOG_ITEMS: CatalogItem[] = [
 ];
 
 function CategoryIcon({ type }: { type: CatalogItem["iconType"] }) {
+  if (type === "flute" || type === "violin" || type === "tabla") return <InstrumentIcon type={type}/>;
   const Icon = type === "piano" || type === "electronicKeyboard" ? Piano
     : ["acousticGuitar", "electricGuitar", "ukulele"].includes(type) ? Guitar
-    : type === "dance" ? Footprints : type === "tabla" ? Drum : ["westernVocals", "hindustani", "carnatic", "bollywood", "regionalFilm"].includes(type) ? Mic : Music;
+    : type === "dance" ? Footprints : ["westernVocals", "hindustani", "carnatic", "bollywood", "regionalFilm"].includes(type) ? Mic : Music;
   return <Icon size={22} strokeWidth={1.7} aria-hidden="true"/>;
 }
 
@@ -375,28 +379,51 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     setStudentTimezone(saved && saved !== "UTC" && isValidTimezone(saved) ? saved : detected || "UTC");
   }, [currentUser?.timezone]);
-  // These Dates represent calendar days, not instants. Render them in UTC so
-  // a student's saved timezone and the browser's timezone cannot shift a day.
+  const now = useSyncedTime(undefined, 10000);
+  const today = getLocalDateString(now, studentTimezone);
   const dates = useMemo(() => {
-    const today = getLocalDateString(new Date(), studentTimezone);
-    const midnight = new Date(`${today}T00:00:00Z`).getTime();
+    const midnight = Date.parse(`${today}T00:00:00Z`);
     return Array.from({ length: 10 }, (_, day) => new Date(midnight + day * 86400000));
-  }, [studentTimezone]);
-
-  const [selectedDateIndex, setSelectedDateIndex] = useState(0);
-  const [selectedHour, setSelectedHour] = useState("10");
-  const [selectedMinute, setSelectedMinute] = useState("00");
-  const [selectedPeriod, setSelectedPeriod] = useState<"AM" | "PM">("AM");
-
-  // Live formatted slot (e.g. "10:00 AM")
-  const selectedSlot = `${selectedHour}:${selectedMinute} ${selectedPeriod}`;
-
-  const handleSelectPreset = (preset: string) => {
-    const [time, p] = preset.split(" ");
-    const [h, m] = time.split(":");
-    setSelectedHour(String(parseInt(h, 10)));
-    setSelectedMinute(m);
-    setSelectedPeriod((p as "AM" | "PM") || "AM");
+  }, [today]);
+  const [choice, setChoice] = useState<{ day: string; minute: number } | null>(null);
+  const todaySlots = useMemo(() => trialDaySlots(today, studentTimezone), [today, studentTimezone]);
+  const todayAvailable = todaySlots.some(slot => slot.instant > now);
+  const defaultDay = todayAvailable ? today : dates[1].toISOString().slice(0, 10);
+  // Keep a confirmed choice fixed while the student enters details, even over midnight.
+  const dateIsoString = choice?.day ?? defaultDay;
+  const daySlots = useMemo(() => dateIsoString === today ? todaySlots : trialDaySlots(dateIsoString, studentTimezone),
+    [dateIsoString, today, todaySlots, studentTimezone]);
+  const available = daySlots.filter(slot => slot.instant > now);
+  const selected = choice?.minute ?? (available.find(slot => slot.minute === 600) ?? available[0])?.minute ?? 600;
+  const selectedSlot = trialSlotLabel(selected);
+  const selectedStartsAt = new Date(daySlots.find(slot => slot.minute === selected)?.instant ?? NaN);
+  const validSlot = selectedStartsAt.getTime() > now;
+  const selectedPeriod = selected < 720 ? "AM" : "PM";
+  const selectedHour = String(Math.floor(selected / 60) % 12 || 12);
+  const selectedMinute = String(selected % 60).padStart(2, "0");
+  const hourStart = (hour: string, period: string) => (Number(hour) % 12 + (period === "PM" ? 12 : 0)) * 60;
+  const currentHour = hourStart(selectedHour, selectedPeriod);
+  const canSelect = (minute: number) => available.some(slot => slot.minute === minute);
+  const selectTime = (minute: number) => {
+    if (!canSelect(minute)) return;
+    setChoice({ day: dateIsoString, minute });
+    setErrorMessage(null);
+  };
+  const changeHour = (hour: string, period: string) => {
+    const start = hourStart(hour, period);
+    const preferred = start + Number(selectedMinute);
+    const first = available.find(slot => slot.minute >= start && slot.minute < start + 60)
+      ?? available.find(slot => (slot.minute < 720 ? "AM" : "PM") === period);
+    if (first) selectTime(canSelect(preferred) ? preferred : first.minute);
+  };
+  const selectDate = (day: string) => {
+    const slots = (day === today ? todaySlots : trialDaySlots(day, studentTimezone))
+      .filter(slot => slot.instant > getSyncedInternetTime());
+    const next = slots.find(slot => slot.minute === selected) ?? slots[0];
+    if (next) {
+      setChoice({ day, minute: next.minute });
+      setErrorMessage(null);
+    }
   };
 
   // Step 3: Age group & Contact details
@@ -597,19 +624,20 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
   };
 
   // Selected date formatting
-  const activeDate = dates[selectedDateIndex] || dates[0];
-  const activeDateFormatted = activeDate.toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "long",
-    month: "short",
-    day: "numeric",
+  const activeDateFormatted = new Date(dateIsoString + "T00:00:00Z").toLocaleDateString("en-US", {
+    timeZone: "UTC", weekday: "long", month: "short", day: "numeric",
   });
-  const year = activeDate.getUTCFullYear();
-  const month = String(activeDate.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(activeDate.getUTCDate()).padStart(2, "0");
-  const dateIsoString = `${year}-${month}-${day}`;
-  const slotHour = Number(selectedHour) % 12 + (selectedPeriod === "PM" ? 12 : 0);
-  const selectedStartsAt = projectTeacherSlotToUtc(dateIsoString, slotHour * 60 + Number(selectedMinute), studentTimezone);
+
+  const openDetails = () => {
+    if (!(selectedStartsAt.getTime() > getSyncedInternetTime())) {
+      setErrorMessage(futureTrialMessage);
+      setStep(2);
+      return;
+    }
+    setChoice({ day: dateIsoString, minute: selected });
+    setErrorMessage(null);
+    setStep(3);
+  };
 
   const handleSubmitBooking = (e: React.FormEvent) => {
     e.preventDefault();
@@ -620,8 +648,8 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
       setStep(1);
       return;
     }
-    if (!selectedSlot) {
-      setErrorMessage("Please pick your preferred trial lesson time.");
+    if (!(selectedStartsAt.getTime() > getSyncedInternetTime())) {
+      setErrorMessage(futureTrialMessage);
       setStep(2);
       return;
     }
@@ -678,6 +706,7 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
       });
 
       if (!res.success) {
+        if ("invalidTime" in res && res.invalidTime) setStep(2);
         setErrorMessage(res.error || "Failed to book trial lesson.");
       } else {
         setStep(4);
@@ -711,7 +740,7 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
       </aside>
       <div className="trial-main" ref={stepRef} tabIndex={-1} aria-label={`Trial booking, step ${step} of ${step === 4 ? 4 : 3}`}>
         <h1 className="trial-page-title">Book your free trial</h1>
-      {step < 4 && <nav className="trial-progress" aria-label="Booking progress">{steps.map(({num,label}) => <button key={num} type="button" aria-current={step === num ? "step" : undefined} disabled={num === 2 ? !selectedInstrument : num === 3 ? !selectedInstrument || !selectedSlot : false} onClick={() => setStep(num as 1 | 2 | 3)}><span>{step > num ? <Check size={16}/> : num}</span><strong>{label}</strong></button>)}</nav>}
+      {step < 4 && <nav className="trial-progress" aria-label="Booking progress">{steps.map(({num,label}) => <button key={num} type="button" aria-current={step === num ? "step" : undefined} disabled={num === 2 ? !selectedInstrument : num === 3 ? !selectedInstrument || !validSlot : false} onClick={() => num === 3 ? openDetails() : setStep(num as 1 | 2)}><span>{step > num ? <Check size={16}/> : num}</span><strong>{label}</strong></button>)}</nav>}
       {errorMessage && step !== 3 && <div role="alert" className="trial-error"><AlertCircle size={18}/>{errorMessage}</div>}
       {step === 1 && <section className="trial-surface">
         <header className="trial-section-heading"><span>Step 1 of 3</span><h2>What would you like to learn?</h2><p>Choose an instrument, singing style, or dance form to get started.</p></header>
@@ -725,7 +754,18 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
       {step === 2 && <section className="trial-surface">
         <header className="trial-section-heading"><span>Step 2 of 3</span><h2>When is a good time?</h2><p>Choose your preferred date and time for the lesson.</p></header>
         <h3 className="trial-field-title">Choose a date</h3>
-        <div className="trial-dates" role="group" aria-label="Preferred lesson date">{dates.map((date,index) => <button key={index} type="button" aria-pressed={selectedDateIndex === index} aria-label={date.toLocaleDateString("en-US",{timeZone:"UTC",weekday:"long",month:"long",day:"numeric"})} onClick={() => setSelectedDateIndex(index)}><small>{index === 0 ? "Today" : date.toLocaleDateString("en-US",{timeZone:"UTC",weekday:"short"})}</small><strong>{date.getUTCDate()}</strong><small>{date.toLocaleDateString("en-US",{timeZone:"UTC",month:"short"})}</small></button>)}</div>
+        <div className="trial-dates" role="group" aria-label="Preferred lesson date">
+          {dates.map((date, index) => {
+            const day = date.toISOString().slice(0, 10);
+            return <button key={day} type="button" aria-pressed={dateIsoString === day}
+              disabled={index === 0 && !todayAvailable}
+              aria-label={date.toLocaleDateString("en-US",{timeZone:"UTC",weekday:"long",month:"long",day:"numeric"})}
+              onClick={() => selectDate(day)}>
+              <small>{index === 0 ? "Today" : date.toLocaleDateString("en-US",{timeZone:"UTC",weekday:"short"})}</small>
+              <strong>{date.getUTCDate()}</strong><small>{date.toLocaleDateString("en-US",{timeZone:"UTC",month:"short"})}</small>
+            </button>;
+          })}
+        </div>
         <h3 className="trial-field-title">Choose your preferred time</h3>
         <div className="trial-custom-time-card">
           <div className="trial-time-controls-row">
@@ -737,11 +777,11 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
                   id="trialHourSelect"
                   aria-label="Select hour"
                   value={selectedHour}
-                  onChange={(e) => setSelectedHour(e.target.value)}
+                  onChange={(e) => changeHour(e.target.value, selectedPeriod)}
                   className="trial-time-select"
                 >
                   {HOURS.map((h) => (
-                    <option key={h} value={h}>
+                    <option key={h} value={h} disabled={!available.some(slot => Math.floor(slot.minute / 60) * 60 === hourStart(h, selectedPeriod))}>
                       {h}
                     </option>
                   ))}
@@ -760,11 +800,11 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
                   id="trialMinuteSelect"
                   aria-label="Select minute"
                   value={selectedMinute}
-                  onChange={(e) => setSelectedMinute(e.target.value)}
+                  onChange={(e) => selectTime(currentHour + Number(e.target.value))}
                   className="trial-time-select"
                 >
                   {MINUTES.map((m) => (
-                    <option key={m} value={m}>
+                    <option key={m} value={m} disabled={!canSelect(currentHour + Number(m))}>
                       {m}
                     </option>
                   ))}
@@ -781,7 +821,8 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
                   type="button"
                   role="radio"
                   aria-checked={selectedPeriod === "AM"}
-                  onClick={() => setSelectedPeriod("AM")}
+                  disabled={!available.some(slot => slot.minute < 720)}
+                  onClick={() => changeHour(selectedHour, "AM")}
                   className={`trial-ampm-btn ${selectedPeriod === "AM" ? "active" : ""}`}
                 >
                   AM
@@ -790,7 +831,8 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
                   type="button"
                   role="radio"
                   aria-checked={selectedPeriod === "PM"}
-                  onClick={() => setSelectedPeriod("PM")}
+                  disabled={!available.some(slot => slot.minute >= 720)}
+                  onClick={() => changeHour(selectedHour, "PM")}
                   className={`trial-ampm-btn ${selectedPeriod === "PM" ? "active" : ""}`}
                 >
                   PM
@@ -810,7 +852,8 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
                     key={slot}
                     type="button"
                     aria-pressed={isSelected}
-                    onClick={() => handleSelectPreset(slot)}
+                    disabled={!canSelect(trialMinute(slot))}
+                    onClick={() => selectTime(trialMinute(slot))}
                     className={`trial-popular-btn ${isSelected ? "active" : ""}`}
                   >
                     {slot}
@@ -823,7 +866,8 @@ function TrialBookingForm({ currentUser }: Pick<BookTrialClientProps, "currentUs
         </div>
 
         <p className="trial-time-note"><Clock size={16}/>Times are shown in {formatTimezoneLabel(studentTimezone, selectedStartsAt)}.</p>
-        <footer className="trial-actions"><button type="button" className="trial-back" onClick={() => setStep(1)}><ArrowLeft size={16}/>Back</button><button type="button" className="entry-primary" disabled={!selectedSlot} onClick={() => setStep(3)}>Your details <ArrowRight size={18}/></button></footer>
+        {!validSlot && !errorMessage && <p className="trial-error" role="alert">{futureTrialMessage}</p>}
+        <footer className="trial-actions"><button type="button" className="trial-back" onClick={() => setStep(1)}><ArrowLeft size={16}/>Back</button><button type="button" className="entry-primary" disabled={!validSlot} onClick={openDetails}>Your details <ArrowRight size={18}/></button></footer>
       </section>}
       {/* ============ STEP 3: ACCOUNT DETAILS & AGE GROUP ============ */}
       {step === 3 && (

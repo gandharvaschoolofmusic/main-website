@@ -3,6 +3,8 @@
 import { useEnrollmentConfirmation } from "@/components/admin/EnrollmentConfirmation";
 
 import { isActiveTrialLead } from "@/lib/trial-lead-filters";
+import { getSyncedInternetTime, useSyncedTime } from "@/lib/synced-time";
+import { futureTrialMessage } from "@/lib/trial-time";
 
 import { useState, useTransition, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -385,6 +387,8 @@ export function AdminTrialsManager({
   const [allotTeacherId, setAllotTeacherId] = useState("");
   const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
+  const nowMs = useSyncedTime(undefined, 15000);
+  const [minDate, minTime] = toISTInputString(nowMs + 60000).split("T");
   const [durationMinutes, setDurationMinutes] = useState(60);
   const [allotAdminNotes, setAllotAdminNotes] = useState("");
 
@@ -1193,8 +1197,8 @@ export function AdminTrialsManager({
     if (!targetLead || !allotTeacherId || !scheduledDate || !scheduledTime) return;
 
     const startsAt = fromISTInputToUtc(`${scheduledDate}T${scheduledTime}:00`);
-    if (isNaN(startsAt.getTime())) {
-      alert("Invalid date/time.");
+    if (!(startsAt.getTime() > getSyncedInternetTime())) {
+      alert(futureTrialMessage);
       return;
     }
 
@@ -1234,6 +1238,7 @@ export function AdminTrialsManager({
         });
         setTimeout(() => setStatusMessage(null), 3500);
       } else {
+        setRequests(prev => prev.map(item => item.id === targetLead.id ? targetLead : item));
         setStatusMessage({
           type: "error",
           text: res.error || "Failed to allot teacher.",
@@ -1289,6 +1294,10 @@ export function AdminTrialsManager({
     if (!newLeadName || !newLeadEmail || !newLeadInstrument) return;
 
     const startsAt = fromISTInputToUtc(`${newLeadSlotDate}T${newLeadSlotTime}:00`);
+    if (!(startsAt.getTime() > getSyncedInternetTime())) {
+      alert(futureTrialMessage);
+      return;
+    }
 
     startTransition(async () => {
       const res = await createAdminTrialLeadAction({
@@ -3186,6 +3195,7 @@ export function AdminTrialsManager({
                     type="date"
                     required
                     value={scheduledDate}
+                    min={minDate}
                     onChange={(e) => setScheduledDate(e.target.value)}
                     className="w-full rounded-xl border border-neutral-200 p-2 text-xs text-heading font-numeric"
                   />
@@ -3199,6 +3209,7 @@ export function AdminTrialsManager({
                     type="time"
                     required
                     value={scheduledTime}
+                    min={scheduledDate === minDate ? minTime : undefined}
                     onChange={(e) => setScheduledTime(e.target.value)}
                     className="w-full rounded-xl border border-neutral-200 p-2 text-xs text-heading font-numeric"
                   />
@@ -3213,8 +3224,9 @@ export function AdminTrialsManager({
                     <button
                       key={s.time}
                       type="button"
+                      disabled={scheduledDate < minDate || (scheduledDate === minDate && s.time < minTime)}
                       onClick={() => setScheduledTime(s.time)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-numeric ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-numeric disabled:opacity-40 disabled:cursor-not-allowed ${
                         scheduledTime === s.time
                           ? "bg-blue-600 text-white font-bold"
                           : "bg-neutral-100 hover:bg-neutral-200 text-body"
@@ -3401,6 +3413,7 @@ export function AdminTrialsManager({
                     type="date"
                     required
                     value={newLeadSlotDate}
+                    min={minDate}
                     onChange={(e) => setNewLeadSlotDate(e.target.value)}
                     className="w-full rounded-xl border border-neutral-200 p-2 text-xs text-heading font-numeric"
                   />
@@ -3414,6 +3427,7 @@ export function AdminTrialsManager({
                     type="time"
                     required
                     value={newLeadSlotTime}
+                    min={newLeadSlotDate === minDate ? minTime : undefined}
                     onChange={(e) => setNewLeadSlotTime(e.target.value)}
                     className="w-full rounded-xl border border-neutral-200 p-2 text-xs text-heading font-numeric"
                   />
