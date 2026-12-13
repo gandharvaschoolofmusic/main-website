@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createRequire } from "node:module";
+import { cloneElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const state = globalThis.adminScheduleCountCheck = { lessons: [], query: null };
@@ -14,7 +15,7 @@ const mocks = {
   "@/lib/db": `const s=globalThis.adminScheduleCountCheck;
     const model={count:async()=>1,findMany:async()=>[],aggregate:async()=>({_sum:{},_count:{id:0}})};
     export const db=new Proxy({}, {get:(_,name)=>name==='lesson'?{...model,findMany:async query=>{
-      if(query.where.startsAt){s.query=query;return s.lessons;}return [];
+      if(query.where.startsAt && query.include?.student){s.query=query;return s.lessons;}return [];
     }}:model});`,
 };
 const bundle = await build({
@@ -28,7 +29,7 @@ const bundle = await build({
 const mod = { exports: {} };
 new Function("require", "module", "exports", bundle.outputFiles[0].text)(createRequire(import.meta.url), mod, mod.exports);
 
-async function check(statuses, expectedDetail) {
+async function check(statuses, expectedDetail, expectedLive) {
   state.lessons = statuses.map((status, i) => ({
     id: `lesson-${i}`, status, startsAt: new Date(), durationMinutes: 60,
     instrument: "Piano", teacher: { name: "Teacher" }, student: { name: `Student ${i}` },
@@ -39,6 +40,9 @@ async function check(statuses, expectedDetail) {
   if (expectedDetail) assert.equal(element.props.kpis.todayClassesDetail, expectedDetail);
   const html = renderToStaticMarkup(element);
   const plainText = html.replace(/<[^>]+>/g, "");
+  const inProgress = (plainText.match(/In progress/g) || []).length;
+  assert.equal(inProgress,expectedLive);
+  assert.ok(plainText.includes(`Live classes${expectedLive}` + (expectedLive ? `${expectedLive} active now` : "No classes in progress")));
   assert.ok(plainText.includes(`${statuses.length} ${statuses.length === 1 ? "session" : "sessions"}`), "Badge matches rendered rows");
   for (let i = 0; i < statuses.length; i++) assert.ok(plainText.includes(`Student ${i}`));
   assert.equal(state.resolvedFrom.toISOString(), state.query.where.startsAt.gte.toISOString(), "Resolve today before reading the schedule");
@@ -46,8 +50,21 @@ async function check(statuses, expectedDetail) {
   assert.ok(state.query.where.startsAt.gte.toISOString().endsWith("18:30:00.000Z"), "Full IST day starts at midnight");
 }
 
-await check(["COMPLETED", "COMPLETED", "COMPLETED", "RESCHEDULED", "SCHEDULED", "SCHEDULED", "SCHEDULED"], "3 scheduled · 3 complete · 1 rescheduled");
-await check(["SCHEDULED", "RESCHEDULED", "COMPLETED", "CANCELLED"], "1 scheduled · 1 complete · 1 rescheduled · 1 cancelled");
-await check(["RESCHEDULED"]);
-await check([]);
+await check(["COMPLETED", "COMPLETED", "COMPLETED", "RESCHEDULED", "SCHEDULED", "SCHEDULED", "SCHEDULED"], "3 scheduled · 3 complete · 1 rescheduled",4);
+await check(["SCHEDULED", "RESCHEDULED", "COMPLETED", "CANCELLED"], "1 scheduled · 1 complete · 1 rescheduled · 1 cancelled",2);
+await check(["RESCHEDULED"],null,1);
+await check([],null,0);
+
+// Replay the same cached schedule across the two 06:00 IST starts and their different end times.
+const first = Date.parse("2026-12-14T00:30:00Z");
+state.lessons = [
+  ["COMPLETED",-35,30],["SCHEDULED",0,30],["RESCHEDULED",0,120],["SCHEDULED",240,60],["SCHEDULED",810,60],
+].map(([status,offset,durationMinutes],i)=>({id:String(i),status,startsAt:new Date(first+offset*60000),durationMinutes}));
+const page=await mod.exports.Page();
+for(const [minute,live] of [[-1,0],[0,2],[29,2],[30,1],[95,1],[120,0],[240,1]]){
+  const text=renderToStaticMarkup(cloneElement(page,{initialServerTime:first+minute*60000})).replace(/<[^>]+>/g,"");
+  assert.equal((text.match(/In progress/g)||[]).length,live);
+  assert.ok(text.includes(`Live classes${live}`),`Card disagrees with the schedule at minute ${minute}`);
+}
+console.log("PASS live card follows simultaneous starts, rescheduled sessions, exact end times and sessions longer than 90 minutes");
 console.log("PASS: seven-row regression, mixed statuses, one/zero sessions, KPI totals, and full IST-day query");

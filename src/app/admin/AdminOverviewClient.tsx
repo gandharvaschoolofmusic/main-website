@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { getOverviewLessonStatus } from "@/lib/admin-overview-metrics";
+import { useSyncedTime } from "@/lib/synced-time";
 import {
   Globe,
   Search,
@@ -33,7 +35,9 @@ export interface ScheduleItem {
   title: string;
   faculty: string;
   student: string;
-  status: "ENDED" | "CANCELLED" | "COMPLETED" | "IN_PROGRESS" | "JOIN_OPENS" | "SCHEDULED";
+  status: "CANCELLED" | "COMPLETED" | "RESCHEDULED" | "SCHEDULED";
+  startsAt: string;
+  durationMinutes: number;
   joinTime?: string;
   lessonId?: string;
 }
@@ -69,8 +73,6 @@ export interface AdminOverviewClientProps {
     teachersAvailable: string;
     todayClasses: number;
     todayClassesDetail: string;
-    liveClasses: number;
-    liveClassesStatus: string;
     pendingTrials: number;
     pendingTrialsDetail: string;
     activeEnrollments: number;
@@ -87,6 +89,7 @@ export interface AdminOverviewClientProps {
 
   // Today's schedule
   scheduleList: ScheduleItem[];
+  initialServerTime: number;
 
   // Trial conversion funnel
   funnelStages: FunnelStage[];
@@ -107,7 +110,8 @@ export interface AdminOverviewClientProps {
 
 export function AdminOverviewClient({
   kpis,
-  scheduleList,
+  scheduleList: sessions,
+  initialServerTime,
   funnelStages,
   weeklyCollectionsDisplay,
   collectionsBars,
@@ -118,6 +122,11 @@ export function AdminOverviewClient({
   attentionItems,
 }: AdminOverviewClientProps) {
   const router = useRouter();
+  const now = new Date(useSyncedTime(initialServerTime, 10000));
+  const scheduleList = sessions.map(session => ({
+    ...session, status: getOverviewLessonStatus(session, now),
+  }));
+  const liveClasses = scheduleList.filter(item => item.status === "IN_PROGRESS").length;
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") router.refresh(); };
     const timer = window.setInterval(refresh, 60000);
@@ -138,7 +147,7 @@ export function AdminOverviewClient({
     month: "short",
     year: "numeric",
     timeZone: "Asia/Kolkata",
-  }).format(new Date());
+  }).format(now);
 
   // SVG Radial circle calculation for Payout Readiness (radius = 30)
   const circleRadius = 30;
@@ -264,10 +273,10 @@ export function AdminOverviewClient({
             </div>
           </div>
           <div className="font-serif text-2xl sm:text-3xl font-bold text-heading mt-2 font-numeric">
-            {kpis.liveClasses}
+            {liveClasses}
           </div>
           <div className="text-[11px] font-semibold text-emerald-600 mt-1">
-            {kpis.liveClassesStatus}
+            {liveClasses ? `${liveClasses} active now` : "No classes in progress"}
           </div>
         </div>
 

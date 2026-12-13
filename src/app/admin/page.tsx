@@ -1,7 +1,7 @@
 import { getPayoutReadiness, type PayoutReadinessLesson } from "@/lib/payout-readiness";
 import { STUDENT_DIRECTORY_WHERE } from "@/lib/student-filters";
 import { isActiveTrialLead, trialLeadNeedsFollowUp } from "@/lib/trial-lead-filters";
-import { getCollectionWeek, getCollectionBars, getOverviewLessonStatus } from "@/lib/admin-overview-metrics";
+import { getCollectionWeek, getCollectionBars } from "@/lib/admin-overview-metrics";
 import { autoResolvePastLessons } from "@/lib/attendance";
 import { getTeacherConflictLessonIds } from "@/lib/teacher-conflicts";
 import { getCurrentUser } from "@/lib/auth-helpers";
@@ -18,7 +18,7 @@ import {
   EnrollmentStatus,
   CourseEmiStatus,
 } from "@prisma/client";
-import { getTimezoneDayBounds, IST_TIMEZONE } from "@/lib/timezone";
+import { getLocalDateString, getTimezoneDayBounds, IST_TIMEZONE } from "@/lib/timezone";
 import {
   AdminOverviewClient,
   ScheduleItem,
@@ -33,11 +33,10 @@ export const metadata = {
     "Operational pulse across learning, collections, and teacher readiness.",
 };
 
-// Cached aggregation of high-level academy telemetry (30s cache TTL).
-// Minimizes load on remote Supabase PostgreSQL by 95% and guarantees < 50ms responses on navigation.
+// Cache the schedule by IST day. The live status is derived at display time.
 const getCachedAdminOverviewData = unstable_cache(
-  async () => {
-    return getResilientData("admin-overview-v8", async () => {
+  async (day: string) => {
+    return getResilientData(`admin-overview-v9-${day}`, async () => {
       const now = new Date();
     const { start: startOfToday, endExclusive: startOfTomorrow } = getTimezoneDayBounds(now, IST_TIMEZONE);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -54,7 +53,6 @@ const getCachedAdminOverviewData = unstable_cache(
     let dbAvailableTeachers = 0;
     let dbTodayScheduledLessons = 0;
     let dbTodayCompletedLessons = 0;
-    let dbLiveLessons = 0;
     let dbPendingTrials = 0;
     let dbTrialsNeedFollowUp = 0;
     let dbActiveEnrollments = 0;
@@ -87,13 +85,8 @@ const getCachedAdminOverviewData = unstable_cache(
         db.user.count({ where: { role: Role.TEACHER, isActive: true } }),
         // 3: Approved Teacher Profiles
         db.teacherProfile.count({ where: { approvalStatus: "APPROVED" } }),
-        // 4: Live Lessons (active right now)
-        db.lesson.count({
-          where: {
-            status: LessonStatus.SCHEDULED,
-            startsAt: { lte: now, gte: new Date(now.getTime() - 90 * 60 * 1000) },
-          },
-        }),
+        // 4: Scheduled lessons for conflict detection
+        getTeacherConflictLessonIds(startOfToday),
         // 5: Active Enrollments with sessionsRemaining and financial dues
         db.enrollment.findMany({
           where: { status: EnrollmentStatus.ACTIVE },
@@ -171,15 +164,13 @@ const getCachedAdminOverviewData = unstable_cache(
           where: { status: PaymentStatus.PAID, currency: "INR", createdAt: { gte: startOfWeek, lte: now } },
           select: { amountMinorUnits: true, createdAt: true },
         }),
-        // 17: Scheduled lessons for conflict detection
-        getTeacherConflictLessonIds(startOfToday),
       ]);
 
       if (results[0].status === "fulfilled") dbActiveStudents = results[0].value;
       if (results[1].status === "fulfilled") dbStudentsThisMonth = results[1].value;
       if (results[2].status === "fulfilled") dbActiveTeachers = results[2].value;
       if (results[3].status === "fulfilled") dbAvailableTeachers = results[3].value;
-      if (results[4].status === "fulfilled") dbLiveLessons = results[4].value;
+      if (results[4].status === "fulfilled") conflictCount = results[4].value.length;
       if (results[5].status === "fulfilled") {
         const enrollments = results[5].value;
         dbActiveEnrollments = enrollments.length;
@@ -222,10 +213,9 @@ const getCachedAdminOverviewData = unstable_cache(
       if (results[16].status === "fulfilled") {
         dbPaymentsThisWeekRaw = results[16].value;
       }
-      if (results[17].status === "fulfilled") conflictCount = results[17].value.length;
 
       const rejected = results.filter((r) => r.status === "rejected");
-      if (rejected.length > 3 || results[0].status === "rejected" || results[9].status === "rejected" || results[15].status === "rejected") {
+      if (rejected.length > 3 || results[0].status === "rejected" || results[9].status === "rejected" || results[14].status === "rejected" || results[15].status === "rejected") {
         const firstError = (rejected[0] as PromiseRejectedResult)?.reason;
         console.warn(`[AdminOverview] ${rejected.length} overview queries rejected. Triggering resilient retry:`, firstError);
         throw firstError || new Error(`Database overview query failed with ${rejected.length} rejected promises`);
@@ -252,9 +242,6 @@ const getCachedAdminOverviewData = unstable_cache(
       ...(rescheduledToday ? [`${rescheduledToday} rescheduled`] : []),
       ...(cancelledToday ? [`${cancelledToday} cancelled`] : []),
     ].join(" · ");
-
-    const liveClasses = dbLiveLessons;
-    const liveClassesStatus = liveClasses > 0 ? `${liveClasses} active now` : "All rooms healthy";
 
     const pendingTrials = dbPendingTrials;
     const pendingTrialsDetail = `${dbTrialsNeedFollowUp} need follow-up`;
@@ -322,15 +309,15 @@ const getCachedAdminOverviewData = unstable_cache(
         timeZone: "Asia/Kolkata",
       });
 
-      const status = getOverviewLessonStatus(l, now);
-
       return {
         id: l.id,
         time: `${timeStr} IST`,
         title: `${l.instrument || "Vocal"} · ${l.lessonSource === "TRIAL" ? "Trial session" : l.enrollment?.course?.level || "Standard"}`,
         faculty: l.teacher?.name || "Faculty Instructor",
         student: l.student?.name || "Student",
-        status,
+        status: l.status,
+        startsAt: startsDate.toISOString(),
+        durationMinutes: l.durationMinutes,
         joinTime: timeStr,
         lessonId: l.id,
       };
@@ -458,8 +445,6 @@ const getCachedAdminOverviewData = unstable_cache(
         teachersAvailable,
         todayClasses: todayClassesTotal,
         todayClassesDetail,
-        liveClasses,
-        liveClassesStatus,
         pendingTrials,
         pendingTrialsDetail,
         activeEnrollments,
@@ -485,7 +470,7 @@ const getCachedAdminOverviewData = unstable_cache(
     };
     });
   },
-  ["admin-overview-metrics-v8"],
+  ["admin-overview-metrics-v9"],
   {
     revalidate: 30,
     tags: ["admin-overview"],
@@ -500,8 +485,6 @@ const FALLBACK_OVERVIEW_DATA = {
     teachersAvailable: "0 approved faculty",
     todayClasses: 0,
     todayClassesDetail: "0 scheduled · 0 complete",
-    liveClasses: 0,
-    liveClassesStatus: "All rooms healthy",
     pendingTrials: 0,
     pendingTrialsDetail: "0 need follow-up",
     activeEnrollments: 0,
@@ -551,19 +534,20 @@ export default async function AdminOverviewPage() {
   }
 
   let data = FALLBACK_OVERVIEW_DATA;
+  const day = getLocalDateString(new Date(), IST_TIMEZONE);
   try {
-    data = await getCachedAdminOverviewData();
+    data = await getCachedAdminOverviewData(day);
   } catch (err) {
     console.error("Admin overview failed to load live telemetry, checking fallback:", err);
   }
 
   // Resilient fallback if overview has 0 active students (transient DB drop or uninitialized state)
   if (!data || data.kpis.activeStudents === 0) {
-    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>("admin-overview-v8");
+    const fallback = getLastKnownGood<typeof FALLBACK_OVERVIEW_DATA>(`admin-overview-v9-${day}`);
     if (fallback && fallback.kpis?.activeStudents > 0) {
       data = fallback;
     }
   }
 
-  return <AdminOverviewClient {...data} />;
+  return <AdminOverviewClient {...data} initialServerTime={Date.now()} />;
 }

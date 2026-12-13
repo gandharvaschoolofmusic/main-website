@@ -81,9 +81,14 @@ assert.equal(isRoom(await page()), false);
 state.lesson.status = "SCHEDULED"; state.allowed = false;
 assert.equal(isRoom(await page()), false, "Participant authorization is still required");
 
-const scheduleList = ["SCHEDULED", "JOIN_OPENS", "IN_PROGRESS", "COMPLETED", "CANCELLED"].map(status => ({ id: status, lessonId: status, status, title: "Piano", time: "12:00 IST", faculty: "Teacher", student: "Student" }));
+const initialServerTime = Date.now();
+const scheduleList = ["SCHEDULED", "JOIN_OPENS", "IN_PROGRESS", "COMPLETED", "CANCELLED"].map((id,index) => ({
+  id, lessonId: id, status: index < 3 ? "SCHEDULED" : id, durationMinutes: 60,
+  startsAt: new Date(initialServerTime + [90,15,-5,-5,-5][index]*60000).toISOString(),
+  title: "Piano", time: "12:00 IST", faculty: "Teacher", student: "Student",
+}));
 const html = renderToStaticMarkup(createElement(AdminOverviewClient, {
-  kpis: { activeStudents: 0, activeEnrollments: 0 }, scheduleList,
+  kpis: { activeStudents: 0, activeEnrollments: 0 }, scheduleList, initialServerTime,
   funnelStages: [], collectionsBars: [], attentionItems: [], payoutReadinessPct: 0,
 }));
 for (const status of ["SCHEDULED", "JOIN_OPENS", "IN_PROGRESS"]) assert.ok(html.includes(`href="/lesson/${status}"`));
