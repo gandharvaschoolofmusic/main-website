@@ -1,4 +1,6 @@
 import { formatRetainedRecordingActivity } from "@/lib/recording-activity";
+import { recordingParts } from "@/lib/recording-parts";
+import type { LessonRecording } from "@prisma/client";
 import { requireRole } from "@/lib/auth-helpers";
 import { db } from "@/lib/db";
 import { Role } from "@prisma/client";
@@ -15,6 +17,13 @@ import { SplitHeading } from "@/components/ui/SplitHeading";
 import { getLessonTrackingId } from "@/lib/lesson-tracking";
 import { parseAttendanceLogs } from "@/lib/attendance";
 import { JOIN_WINDOW_MINUTES_AFTER } from "@/types";
+
+function archiveParts<T>(rows: LessonRecording[], format: (row: LessonRecording, index: number) => T) {
+  return recordingParts(rows).map(({ primary, copies }, index) => ({
+    ...format(primary, index),
+    copies: copies.map(copy => format(copy, index)),
+  }));
+}
 
 
 export const metadata = {
@@ -96,7 +105,7 @@ const getCachedCourseRecordingsData = unstable_cache(
             (d, fmt) => formatInViewerTimezone(d, adminTimezone, fmt),
           );
 
-          const mappedRecordings = l.recordings.map((r, rIdx) => {
+          const mappedRecordings = archiveParts(l.recordings, (r, rIdx) => {
             const rTJoined = r.teacherJoinedAt || l.teacherJoinedAt;
             const rTLeft = r.teacherLeftAt || l.teacherLeftAt || (r.createdAt && rTJoined ? r.createdAt : null);
             const rSJoined = r.studentJoinedAt || l.studentJoinedAt;
@@ -294,7 +303,7 @@ const getCachedCourseRecordingsData = unstable_cache(
           (d, fmt) => formatInViewerTimezone(d, adminTimezone, fmt),
         );
 
-        const mappedRecordings = tl.recordings.map((r, rIdx) => {
+        const mappedRecordings = archiveParts(tl.recordings, (r, rIdx) => {
           const rTJoined = r.teacherJoinedAt || tl.teacherJoinedAt;
           const rTLeft = r.teacherLeftAt || tl.teacherLeftAt || (r.createdAt && rTJoined ? r.createdAt : null);
           const rSJoined = r.studentJoinedAt || tl.studentJoinedAt;
@@ -446,7 +455,7 @@ const getCachedCourseRecordingsData = unstable_cache(
 
     return coursesList;
   },
-  ["admin-course-recordings-hierarchy-v7"],
+  ["admin-course-recordings-hierarchy-v8"],
   { revalidate: 30, tags: ["admin-recordings"] },
 );
 

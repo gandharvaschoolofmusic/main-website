@@ -46,6 +46,7 @@ import {
 } from "@/actions/admin";
 
 export interface RecordingFileItem {
+  copies?: RecordingFileItem[];
   isDeleted?: boolean;
   id: string;
   lessonId: string;
@@ -380,12 +381,15 @@ export function AdminRecordingsManager({
                 ...l,
                 deletedRecordingActivities: [
                   ...(l.deletedRecordingActivities || []),
-                  ...l.recordings.filter(r => r.id === recordingId).map(r => ({
-                    ...r, isDeleted: true, fileUrl: "", fileId: null, fileSizeBytes: 0,
+                  ...l.recordings.flatMap(r => [r, ...(r.copies || [])]).filter(r => r.id === recordingId).map(r => ({
+                    ...r, copies: [], isDeleted: true, fileUrl: "", fileId: null, fileSizeBytes: 0,
                     fileName: "Recording deleted", storageBackend: "DELETED", durationSeconds: null,
                   })),
                 ],
-                recordings: l.recordings.filter((r) => r.id !== recordingId),
+                recordings: l.recordings.flatMap(r => {
+                  const [primary, ...copies] = [r, ...(r.copies || [])].filter(item => item.id !== recordingId);
+                  return primary ? [{ ...primary, copies }] : [];
+                }),
               }));
               const totalRecs = updatedLessons.reduce((acc, l) => acc + l.recordings.length, 0);
               const totalSec = updatedLessons.reduce(
@@ -1425,6 +1429,21 @@ export function AdminRecordingsManager({
                                 Size: {formatBytes(recording.fileSizeBytes)}
                               </span>
                             </div>
+                            {!!recording.copies?.length && (
+                              <details className="text-xs text-body">
+                                <summary className="cursor-pointer font-semibold text-primary">
+                                  Review simultaneous recordings ({recording.copies.length})
+                                </summary>
+                                <p className="mt-2">These files cover the same time. Check playback before deleting a copy.</p>
+                                {recording.copies.map(copy => (
+                                  <div key={copy.id} className="flex flex-wrap items-center gap-3 pt-2">
+                                    <span>{formatDuration(copy.durationSeconds)} · {formatBytes(copy.fileSizeBytes)}</span>
+                                    <button type="button" className="font-semibold text-primary" onClick={() => setPlayingRecording(copy)}>Watch copy</button>
+                                    <button type="button" disabled={isPending} className="font-semibold text-rose-700" onClick={() => handleDeleteRecording(copy.id)}>Delete copy</button>
+                                  </div>
+                                ))}
+                              </details>
+                            )}
                           </div>
                         </div>
 
@@ -1470,6 +1489,7 @@ export function AdminRecordingsManager({
                           <button
                             type="button"
                             onClick={() => handleDeleteRecording(recording.id)}
+                            disabled={isPending}
                             className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer shrink-0"
                             title="Permanently Delete Recording"
                           >

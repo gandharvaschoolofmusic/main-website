@@ -4,21 +4,36 @@ import { createRequire } from "node:module";
 
 const state = globalThis.recordingActivityTest = { role: "ADMIN", rows: new Map(), activities: new Map(), events: [], lessonWrites: [] };
 state.db = {
+  $queryRaw: async () => [],
+  $transaction: async fn => {
+    const activities = new Map(state.activities), rows = new Map(state.rows);
+    try { return await fn(state.db); }
+    catch (error) { state.activities=activities; state.rows=rows; throw error; }
+  },
   lessonRecording: {
     findUnique: async ({ where }) => state.rows.get(where.id),
-    delete: async ({ where }) => { state.events.push("delete-row"); state.rows.delete(where.id); },
-    findMany: async ({ where }) => [...state.rows.values()].filter(r => r.lessonId === where.lessonId).sort((a,b) => b.createdAt-a.createdAt),
+    findFirst: async ({where}) => [...state.rows.values()].find(r=>r.fileUrl===where.fileUrl && r.lessonId!==where.lessonId.not),
+    deleteMany: async ({ where }) => {
+      state.events.push("delete-row");
+      for(const r of state.rows.values()) if (r.lessonId===where.lessonId && r.fileUrl===where.fileUrl) state.rows.delete(r.id);
+    },
+    findMany: async ({ where }) => [...state.rows.values()].filter(r => r.lessonId === where.lessonId).sort((a,b) => a.createdAt-b.createdAt),
   },
   lessonRecordingActivity: { upsert: async ({ create }) => {
     if (state.failArchive) throw Error("Archive failed");
     state.events.push("archive"); state.activities.set(create.id, create);
   } },
-  lesson: { update: async input => state.lessonWrites.push(input), updateMany: async input => state.lessonWrites.push(input) },
+  lesson: { findFirst: async()=>null, update: async input => state.lessonWrites.push(input), updateMany: async input => state.lessonWrites.push(input) },
 };
 const mocks = {
   "@/lib/db": "export const db=globalThis.recordingActivityTest.db;",
   "@/lib/auth-helpers": "export const requireRole=async role=>{if(globalThis.recordingActivityTest.role!==role)throw Error('Forbidden');};",
-  "@/lib/supabase-storage": "export const deleteFromSupabase=async()=>globalThis.recordingActivityTest.events.push('delete-media');",
+  "@/lib/supabase-storage": `export const deleteRecordingObject=async url=>{
+    const state=globalThis.recordingActivityTest;
+    if(state.storageFail)throw Error('Storage failed');
+    state.url=url;
+    state.events.push('delete-media');
+  };`,
   "@/lib/logger": "export const logger={warn:()=>{},error:()=>{}};",
   "next/cache": "export const revalidatePath=()=>{};export const revalidateTag=()=>{};export const updateTag=()=>{};",
   "@/lib/password": "export const hashPassword=()=>{};export const verifyPassword=()=>{};",
@@ -43,7 +58,12 @@ state.role="ADMIN";state.failArchive=true;
 assert.equal((await api.deleteRecordingAdminAction(record.id)).success,false);
 assert(state.rows.has(record.id));assert.equal(state.events.length,0);
 state.failArchive=false;
+state.storageFail=true;
+assert.equal((await api.deleteRecordingAdminAction(record.id)).success,false);
+assert(state.rows.has(record.id));assert.equal(state.activities.size,0);
+state.storageFail=false;state.events=[];
 assert.equal((await api.deleteRecordingAdminAction(record.id)).success,true);
+assert.equal(state.url,record.fileUrl);
 assert.deepEqual(state.events,["archive","delete-media","delete-row"]);
 assert.equal(state.rows.size,0);assert.equal(state.activities.size,1);
 const retained=api.formatRetainedRecordingActivity(state.activities.get(record.id),"Asia/Kolkata");
@@ -64,4 +84,11 @@ await api.deleteRecordingAdminAction("part2");
 assert.equal(state.rows.size,1);assert.equal(state.activities.size,2);
 assert.equal(state.lessonWrites.at(-1).data.recordingUrl,"remaining-url");
 assert.equal(state.lessonWrites.at(-1).data.recordingDurationSeconds,120);
+state.rows.set("shared",{...record,id:"shared",lessonId:"other"});
+state.rows.set("alias",{...record,id:"alias"});
+state.rows.set("original",{...record,id:"original"});
+state.events=[];
+assert.equal((await api.deleteRecordingAdminAction("original")).success,true);
+assert(!state.events.includes("delete-media"));
+assert(state.rows.has("shared") && !state.rows.has("alias") && !state.rows.has("original"));
 console.log("PASS admin-only deletion, archive-before-delete failure protection, persistent timestamps, zero overlap, last/multiple parts and unchanged lesson attendance/chat");

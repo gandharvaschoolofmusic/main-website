@@ -8,6 +8,7 @@ import { completedRecordingFile, startLessonRoomEgress, stopActiveRoomEgressByRo
 import { recordParticipantJoin, recordParticipantLeave } from "@/lib/attendance";
 import { recordingS3Object } from "@/lib/recording-s3";
 import { recordingPlaybackUrl } from "@/lib/supabase-storage";
+import { recordingSummary } from "@/lib/recording-parts";
 
 const apiKey = process.env.LIVEKIT_API_KEY || "devkey";
 const apiSecret =
@@ -146,18 +147,19 @@ async function saveDeliveredRecording(lessonId: string, jobId: string, file: {
 }) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Lesson" WHERE id = ${lessonId} FOR UPDATE`;
+    const id = `egress_${lessonId}_${jobId}`;
+    if (await tx.lessonRecordingActivity.findUnique({ where: { id }, select: { id: true } })) return null;
     const lesson = await tx.lesson.findUniqueOrThrow({ where: { id: lessonId } });
     const previous = await tx.lessonRecording.findFirst({ where: { lessonId, fileId: jobId } });
     const record = await tx.lessonRecording.upsert({
-      where: { id: previous?.id || `egress_${lessonId}_${jobId}` }, update: file,
+      where: { id: previous?.id || id }, update: file,
       create: { ...file, lessonId, fileId: jobId, storageBackend: "LIVEKIT_EGRESS",
         teacherJoinedAt: lesson.teacherJoinedAt, teacherLeftAt: lesson.teacherLeftAt,
         studentJoinedAt: lesson.studentJoinedAt, studentLeftAt: lesson.studentLeftAt,
-        id: `egress_${lessonId}_${jobId}` },
+        id },
     });
-    const sum = await tx.lessonRecording.aggregate({ where: { lessonId }, _sum: { durationSeconds: true } });
-    await tx.lesson.update({ where: { id: lessonId }, data: { recordingUrl: file.fileUrl,
-      recordingFileId: jobId, recordingDurationSeconds: sum._sum.durationSeconds } });
+    const rows = await tx.lessonRecording.findMany({ where: { lessonId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    await tx.lesson.update({ where: { id: lessonId }, data: recordingSummary(rows) });
     return record;
   });
 }
@@ -308,6 +310,9 @@ async function handleIndividualRoom(event: any, lessonId: string) {
       const rawFileName = primaryFile.filename || `lesson_${lessonId}_${Date.now()}.mp4`;
       const cleanFileName = rawFileName.split("/").pop() || rawFileName;
 
+      if (await db.lessonRecordingActivity.findUnique({
+        where: { id: `egress_${lessonId}_${egressInfo.egressId}` }, select: { id: true },
+      })) break;
       const delivered = await deliveredRecording(primaryFile);
       if (!delivered) {
         logger.warn({ egressId: egressInfo.egressId }, "Recording ended without a delivered file");
@@ -327,6 +332,7 @@ async function handleIndividualRoom(event: any, lessonId: string) {
       const recordingRecord = await saveDeliveredRecording(lessonId, egressInfo.egressId, {
         fileUrl, fileName: cleanFileName, fileSizeBytes, durationSeconds,
       });
+      if (!recordingRecord) break;
 
       logger.info(
         { lessonId, fileUrl, recordingId: recordingRecord.id, durationSeconds, fileSizeBytes },

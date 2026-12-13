@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import { recordingActivitySnapshot } from "@/lib/recording-activity";
+import { recordingSummary } from "@/lib/recording-parts";
 import { enrollmentPaidMinor } from "@/lib/enrollment-payments";
 import { requireRole } from "@/lib/auth-helpers";
 import {
@@ -3578,87 +3579,61 @@ export async function deleteRecordingAdminAction(
   try {
     await requireRole(Role.ADMIN);
 
-    const recording = await db.lessonRecording.findUnique({
-      where: { id: recordingId },
-      include: { lesson: true },
+    const target = await db.lessonRecording.findUnique({
+      where: { id: recordingId }, select: { lessonId: true, fileUrl: true },
     });
+    if (!target) return { success: false, error: "Recording not found." };
 
-    if (!recording) {
-      return { success: false, error: "Recording not found." };
-    }
-
-    // Save attendance before deleting any media or its row. Abort deletion if this fails.
-    const activity = recordingActivitySnapshot(recording, recording.lesson);
-    await db.lessonRecordingActivity.upsert({
-      where: { id: recording.id }, create: activity, update: activity,
-    });
-
-    // Delete from Supabase if stored there
-    if (recording.fileId) {
-      try {
-        const { deleteFromSupabase } = await import("@/lib/supabase-storage");
-        await deleteFromSupabase(recording.fileId, "recordings");
-      } catch (e) {
-        logger.warn({ error: e, fileId: recording.fileId }, "Could not delete from Supabase");
-      }
-    }
-
-    // Delete from local disk if stored locally
-    if (recording.storageBackend === "LOCAL" && recording.fileUrl) {
-      try {
-        const fs = await import("fs");
-        const path = await import("path");
-        const localFilePath = path.join(
-          process.cwd(),
-          "public",
-          recording.fileUrl.startsWith("/") ? recording.fileUrl.slice(1) : recording.fileUrl,
-        );
-        if (fs.existsSync(localFilePath)) {
-          fs.unlinkSync(localFilePath);
-        }
-      } catch (e) {
-        logger.warn({ error: e, fileUrl: recording.fileUrl }, "Could not delete local file");
-      }
-    }
-
-    // Delete the database recording record
-    await db.lessonRecording.delete({
-      where: { id: recordingId },
-    });
-
-    // Update the lesson with the latest remaining recording (if any)
-    const remainingRecordings = await db.lessonRecording.findMany({
-      where: { lessonId: recording.lessonId },
-      orderBy: { createdAt: "desc" },
-    });
-
-    const latestRemaining = remainingRecordings[0] || null;
-    const remainingDuration = remainingRecordings.reduce(
-      (sum, r) => sum + (r.durationSeconds || 0),
-      0,
-    );
-
-    await db.lesson.update({
-      where: { id: recording.lessonId },
-      data: {
-        recordingUrl: latestRemaining?.fileUrl || null,
-        recordingFileId: latestRemaining?.fileId || null,
-        recordingDurationSeconds: latestRemaining ? remainingDuration : null,
-      },
-    });
-
-    if (recording.lesson.groupRoomId) {
-      await db.lesson.updateMany({
-        where: { groupRoomId: recording.lesson.groupRoomId },
-        data: {
-          recordingUrl: latestRemaining?.fileUrl || null,
-          recordingFileId: latestRemaining?.fileId || null,
-          recordingDurationSeconds: latestRemaining ? remainingDuration : null,
-        },
+    await db.$transaction(async tx => {
+      // Serialize group members deleting the same object and webhook retries.
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${target.fileUrl}, 0))`;
+      await tx.$queryRaw`SELECT id FROM "Lesson" WHERE id = ${target.lessonId} FOR UPDATE`;
+      const recording = await tx.lessonRecording.findUnique({
+        where: { id: recordingId }, include: { lesson: true },
       });
-    }
+      if (!recording || recording.fileUrl !== target.fileUrl) throw new Error("Recording changed. Refresh and try again.");
+      const { lessonId, fileUrl, storageBackend, lesson } = recording;
+      const rows = await tx.lessonRecording.findMany({
+        where: { lessonId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      });
+      // Two jobs can point at exactly one file. Preserve each activity, but
+      // remove only references to this object in this lesson.
+      const aliases = rows.filter(row => row.fileUrl === fileUrl);
+      for (const row of aliases) {
+        const activity = recordingActivitySnapshot(row, lesson);
+        await tx.lessonRecordingActivity.upsert({ where: { id: row.id }, create: activity, update: activity });
+      }
+      const shared = await tx.lessonRecording.findFirst({
+        where: { fileUrl, lessonId: { not: lessonId } }, select: { id: true },
+      });
+      const summary = recordingSummary(rows.filter(row => row.fileUrl !== fileUrl));
+      await tx.lesson.update({ where: { id: lessonId }, data: summary });
+      if (lesson.groupRoomId && !shared) {
+        await tx.lesson.updateMany({
+          where: { groupRoomId: lesson.groupRoomId, recordingUrl: fileUrl, recordings: { none: {} } },
+          data: summary,
+        });
+      }
+      const referenced = shared || await tx.lesson.findFirst({ where: { recordingUrl: fileUrl }, select: { id: true } });
+      if (!referenced && storageBackend !== "DATABASE") {
+        if (storageBackend === "LOCAL") {
+          const fs = await import("node:fs/promises");
+          const path = await import("node:path");
+          const root = path.resolve("public");
+          const file = path.resolve(root, fileUrl.replace(/^\//, ""));
+          if (!file.startsWith(root + path.sep)) throw new Error("Invalid recording path.");
+          await fs.rm(file, { force: true });
+        } else {
+          const { deleteRecordingObject } = await import("@/lib/supabase-storage");
+          await deleteRecordingObject(fileUrl);
+        }
+      }
+      await tx.lessonRecording.deleteMany({ where: { lessonId, fileUrl } });
+    }, { timeout: 30000 });
 
     updateTag("admin-recordings");
+    updateTag("student-recordings");
+    revalidateTag("lessons", "max");
     revalidateTag("admin-lessons", "max");
     revalidatePath("/admin/recordings");
     revalidatePath("/admin/lessons");
@@ -3668,7 +3643,7 @@ export async function deleteRecordingAdminAction(
     logger.error({ error, recordingId }, "Failed to delete recording");
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Failed to delete recording.",
+      error: "Could not confirm recording deletion. Refresh the archive and try again.",
     };
   }
 }

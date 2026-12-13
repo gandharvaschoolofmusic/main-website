@@ -227,86 +227,90 @@ export async function startLessonRoomEgress(params: {
       }
     }
 
-    // 1. Idempotency check: don't start multiple recordings for the same room
-    const activeEgresses = await egressClient.listEgress({
-      roomName,
-      active: true,
-    });
+    // The join webhooks and teacher browser can run on different instances.
+    // Lock before listing, and hold until LiveKit has accepted the new job.
+    return await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"recording:" + roomName}, 0))`;
+      const activeEgresses = await egressClient.listEgress({
+        roomName,
+        active: true,
+      });
 
-    const existing = activeEgresses.find(job =>
-      (job.status === EgressStatus.EGRESS_ACTIVE || job.status === EgressStatus.EGRESS_STARTING) &&
-      job.request.case === "roomComposite" && !job.request.value.audioOnly && !job.request.value.videoOnly &&
-      [...job.request.value.fileOutputs, ...(job.request.value.output.case === "file" ? [job.request.value.output.value] : [])]
-        .some(file => file.output.case === "s3" && file.output.value.bucket === s3.bucket));
-    if (existing) {
-      logger.info(
-        { roomName, egressId: existing.egressId, status: existing.status },
-        "LiveKit Room Composite Egress is already active for this room",
-      );
-      return { success: true, egressId: existing.egressId };
-    }
-
-    // 2. Build recording destination path
-    const lesson = await db.lesson.findFirst({
-      where: groupRoomId ? { groupRoomId } : { id: lessonId || roomName.replace(/^lesson-/, "") },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { trackingCode: true, instrument: true, startsAt: true,
-        enrollment: { select: { course: { select: { title: true } } } },
-        trialRequest: { select: { customId: true } } },
-    });
-    if (!lesson) return { success: false, error: "LESSON_NOT_FOUND" };
-    const fileName = recordingFilename(lesson, { recordedAt: new Date() });
-    // Keep uniqueness in the storage directory, not in the visible filename.
-    const filepath = `${crypto.randomUUID()}/${fileName}`;
-
-    const fileOutput = new EncodedFileOutput({
-      fileType: EncodedFileType.MP4,
-      filepath,
-      output: { case: "s3", value: s3 },
-    });
-
-    // 4. Start composite egress in 720p 30fps with retry backoff for initial room creation
-    let egressInfo: EgressInfo | null = null;
-    let lastError: unknown = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        egressInfo = await egressClient.startRoomCompositeEgress(
-          roomName,
-          fileOutput,
-          {
-            layout: "lesson-split",
-            customBaseUrl: process.env.LIVEKIT_RECORDING_TEMPLATE_URL || new URL(
-              "/recording/lesson",
-              process.env.APP_URL || process.env.NEXTAUTH_URL || "https://www.gandharvaschoolofmusic.com",
-            ).href,
-            audioOnly: false,
-            videoOnly: false,
-            encodingOptions: EncodingOptionsPreset.H264_720P_30,
-          },
+      const existing = activeEgresses.find(job =>
+        (job.status === EgressStatus.EGRESS_ACTIVE || job.status === EgressStatus.EGRESS_STARTING) &&
+        job.request.case === "roomComposite" && !job.request.value.audioOnly && !job.request.value.videoOnly &&
+        [...job.request.value.fileOutputs, ...(job.request.value.output.case === "file" ? [job.request.value.output.value] : [])]
+          .some(file => file.output.case === "s3" && file.output.value.bucket === s3.bucket));
+      if (existing) {
+        logger.info(
+          { roomName, egressId: existing.egressId, status: existing.status },
+          "LiveKit Room Composite Egress is already active for this room",
         );
-        break;
-      } catch (egressErr) {
-        lastError = egressErr;
-        const msg = egressErr instanceof Error ? egressErr.message : String(egressErr);
-        if ((msg.includes("does not exist") || msg.includes("not found")) && attempt < 2) {
-          logger.info({ roomName, attempt, msg }, "Room not yet registered on LiveKit Cloud, backing off 2s before retry...");
-          await new Promise((r) => setTimeout(r, 2000));
-        } else {
-          throw egressErr;
+        return { success: true, egressId: existing.egressId };
+      }
+
+      // 2. Build recording destination path
+      const lesson = await tx.lesson.findFirst({
+        where: groupRoomId ? { groupRoomId } : { id: lessonId || roomName.replace(/^lesson-/, "") },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { trackingCode: true, instrument: true, startsAt: true,
+          enrollment: { select: { course: { select: { title: true } } } },
+          trialRequest: { select: { customId: true } } },
+      });
+      if (!lesson) return { success: false, error: "LESSON_NOT_FOUND" };
+      const fileName = recordingFilename(lesson, { recordedAt: new Date() });
+      // Keep uniqueness in the storage directory, not in the visible filename.
+      const filepath = `${crypto.randomUUID()}/${fileName}`;
+
+      const fileOutput = new EncodedFileOutput({
+        fileType: EncodedFileType.MP4,
+        filepath,
+        output: { case: "s3", value: s3 },
+      });
+
+      // 4. Start composite egress in 720p 30fps with retry backoff for initial room creation
+      let egressInfo: EgressInfo | null = null;
+      let lastError: unknown = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          egressInfo = await egressClient.startRoomCompositeEgress(
+            roomName,
+            fileOutput,
+            {
+              layout: "lesson-split",
+              customBaseUrl: process.env.LIVEKIT_RECORDING_TEMPLATE_URL || new URL(
+                "/recording/lesson",
+                process.env.APP_URL || process.env.NEXTAUTH_URL || "https://www.gandharvaschoolofmusic.com",
+              ).href,
+              audioOnly: false,
+              videoOnly: false,
+              encodingOptions: EncodingOptionsPreset.H264_720P_30,
+            },
+          );
+          break;
+        } catch (egressErr) {
+          lastError = egressErr;
+          const msg = egressErr instanceof Error ? egressErr.message : String(egressErr);
+          if ((msg.includes("does not exist") || msg.includes("not found")) && attempt < 2) {
+            logger.info({ roomName, attempt, msg }, "Room not yet registered on LiveKit Cloud, backing off 2s before retry...");
+            await new Promise((r) => setTimeout(r, 2000));
+          } else {
+            throw egressErr;
+          }
         }
       }
-    }
 
-    if (!egressInfo) {
-      throw lastError || new Error("Failed to start LiveKit Room Composite Egress");
-    }
+      if (!egressInfo) {
+        throw lastError || new Error("Failed to start LiveKit Room Composite Egress");
+      }
 
-    logger.info(
-      { roomName, egressId: egressInfo.egressId, filepath },
-      "Started LiveKit server-side Room Composite Egress successfully",
-    );
+      logger.info(
+        { roomName, egressId: egressInfo.egressId, filepath },
+        "Started LiveKit server-side Room Composite Egress successfully",
+      );
 
-    return { success: true, egressId: egressInfo.egressId };
+      return { success: true, egressId: egressInfo.egressId };
+    }, { timeout: 30000 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.error(

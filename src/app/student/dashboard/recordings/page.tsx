@@ -8,6 +8,8 @@ import {
   StudentRecordingPart,
 } from "@/components/dashboard/StudentRecordingsClient";
 import { getLessonTrackingId } from "@/lib/lesson-tracking";
+import { recordingParts } from "@/lib/recording-parts";
+import type { LessonRecording } from "@prisma/client";
 
 export const metadata = {
   title: "Lecture Recordings | Student Dashboard | Gandharva School of Music",
@@ -138,7 +140,7 @@ export default async function StudentRecordingsPage() {
         : "Live Music Lecture");
 
     // Gather recording parts
-    const parts: StudentRecordingPart[] = (l.recordings || []).map((r: any) => ({
+    const parts: StudentRecordingPart[] = recordingParts<LessonRecording>(l.recordings || []).map(({ primary: r }) => ({
       id: r.id,
       fileUrl: `/api/lessons/${l.id}/playback?part=${r.id}`,
       fileId: r.fileId,

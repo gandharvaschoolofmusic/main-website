@@ -57,6 +57,16 @@ async function run(){
   await until(()=>cards().length===2&&document.body.innerText.includes('Archived Session Recordings (0)'),"Retained activity missing after reload");
   insist(!document.querySelector('a[title="Download file"]')&&delButtons().length===0,"Deleted media is still actionable");
   checks.push('Failed deletion retains files; deleting first/last parts retains identical activity cards, including after reload');
+  const grouped=structuredClone(courses);
+  grouped[0].students[0].lessons[0].recordings[0].copies=[{...first,id:"overlap",fileUrl:"/copy.mp4"}];
+  root.render(<AdminRecordingsManager key="grouped" courses={grouped} driveStatus={drive}/>);
+  await until(()=>document.querySelector("details summary")&&delButtons().length===2,"Missing grouped copy");
+  document.querySelector("details summary").click();
+  const remove=[...document.querySelectorAll("button")].find(button=>button.textContent==="Delete copy");
+  remove.click();
+  await until(()=>!document.body.textContent.includes("Delete copy"),"Copy not removed");
+  insist(delButtons().length===2 && cards().length===3,"Original, other session part or attendance lost");
+  checks.push("Deleting an overlapping copy keeps both original recording parts and attendance");
   window.recordingBrowserResult={checks};
 }
 run().catch(error=>{window.recordingBrowserResult={error:error.message};});

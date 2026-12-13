@@ -10,7 +10,20 @@ const output = await build({ entryPoints: ["src/lib/livekit.ts"], bundle: true, 
     b.onResolve({ filter: /recording-s3|@\/lib\/logger|@\/lib\/db/ }, a => ({ path: a.path, namespace: "mock" }));
     b.onLoad({ filter: /.*/, namespace: "mock" }, a => ({ contents: a.path.includes("logger")
       ? "export const logger={info(){},warn(){},error(){}}"
-      : a.path.endsWith("/db") ? 'export const db={lesson:{findFirst:async()=>({trackingCode:"S0005-SE004",instrument:"Keyboard",startsAt:new Date("2026-11-18T15:30:00Z"),enrollment:{course:{title:"Electronic Keyboard Foundation"}}})}};'
+      : a.path.endsWith("/db") ? `let tail=Promise.resolve();
+        export const db={
+          async $transaction(fn) {
+            let release;
+            try {
+              return await fn({lesson:db.lesson, $queryRaw:async()=>{
+                const next=tail;
+                tail=new Promise(resolve=>{ release=resolve });
+                await next;
+              }});
+            } finally { release?.(); }
+          },
+          lesson:{findFirst:async()=>({trackingCode:"S0005-SE004",instrument:"Keyboard",startsAt:new Date("2026-11-18T15:30:00Z"),enrollment:{course:{title:"Electronic Keyboard Foundation"}}})}
+        };`
       : 'export const getS3UploadConfig=()=>({bucket:"test-archive",accessKey:"test",secret:"test",region:"us-east-1"}); export const recordingS3Object=()=>null;' }));
   } }],
 });
@@ -37,6 +50,17 @@ existing = [{ egressId: "EG_existing", status: EgressStatus.EGRESS_ACTIVE, reque
 assert.equal((await api.startLessonRoomEgress({ roomName: "lesson-test" })).egressId, "EG_existing");
 assert.equal(calls.length, 2);
 console.log("PASS configurable template URL and idempotent recording startup");
+existing = [];
+EgressClient.prototype.startRoomCompositeEgress = async (...args) => {
+  calls.push(args);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  existing = [{egressId:"EG_one",status:EgressStatus.EGRESS_STARTING,request:{case:"roomComposite",value:{fileOutputs:[args[1]],output:{}}}}];
+  return existing[0];
+};
+const starts = await Promise.all(Array.from({length:3},()=>api.startLessonRoomEgress({roomName:"lesson-race"})));
+assert.equal(calls.length,3);
+assert(starts.every(result=>result.egressId==="EG_one"));
+console.log("PASS simultaneous teacher, student and browser starts share one egress");
 const token = await api.generateLessonRoomToken({ lessonId: "test", userId: "admin", userName: "Admin", role: "TEACHER", participantRole: "ADMIN", instrument: "Piano", durationMinutes: 30 });
 const claims = JSON.parse(Buffer.from(token.token.split(".")[1], "base64url"));
 assert.equal(JSON.parse(claims.metadata).role, "ADMIN");

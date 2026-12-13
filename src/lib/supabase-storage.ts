@@ -234,6 +234,47 @@ export async function uploadToSupabase(
   };
 }
 
+// LiveKit fileId identifies an egress job. Only the stored object URL contains
+// the full directory and filename, including the unique upload prefix.
+export function recordingObjectPath(stored: string) {
+  const project = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  if (!project || !URL.canParse(stored)) return null;
+  const url = new URL(stored);
+  const origin = new URL(project);
+  const storageOrigin = new URL(project);
+  storageOrigin.hostname = origin.hostname.replace(/\.supabase\.co$/, ".storage.supabase.co");
+  if (url.origin !== origin.origin && url.origin !== storageOrigin.origin) return null;
+  const match = url.pathname.match(/^\/storage\/v1\/(?:object\/(?:public|sign|authenticated)|s3)\/([^/]+)\/(.+)$/);
+  if (!match) return null;
+  const bucket = decodeURIComponent(match[1]);
+  const configured = process.env.LIVEKIT_S3_BUCKET || process.env.SUPABASE_S3_BUCKET || process.env.S3_BUCKET || "recordings";
+  if (bucket !== configured && bucket !== "recordings") return null;
+  const path = decodeURIComponent(match[2]);
+  if (path.split("/").some(part => !part || part === "." || part === "..") || !/\.(mp4|webm)$/i.test(path)) return null;
+  return { bucket, path };
+}
+
+export async function deleteRecordingObject(stored: string): Promise<void> {
+  const object = recordingObjectPath(stored);
+  if (!object) throw new Error("Unrecognized recording storage path");
+  const { bucket, path } = object;
+  const target = recordingS3Object(bucket, path);
+  if (target) {
+    const request = (method: "DELETE" | "HEAD") => target.client.fetch(target.url, {
+      method, signal: AbortSignal.timeout(8000), cache: "no-store",
+    });
+    const deletion = await request("DELETE");
+    if (!deletion.ok && deletion.status !== 404) throw new Error(`Recording delete failed (HTTP ${deletion.status})`);
+    const check = await request("HEAD");
+    if (check.status !== 404) throw new Error(`Could not verify recording removal (HTTP ${check.status})`);
+    return;
+  }
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Recording storage unavailable");
+  const { data, error } = await client.storage.from(bucket).remove([path]);
+  if (error || !data?.some(item => item.name === path)) throw new Error("Storage did not confirm recording removal");
+}
+
 // ─── Delete File from Supabase File Storage Bucket ───────────────────────────
 
 export async function deleteFromSupabase(
