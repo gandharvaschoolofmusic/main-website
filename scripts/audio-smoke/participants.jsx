@@ -30,7 +30,8 @@ let failedCapturesRemaining = 0;
 navigator.mediaDevices.getUserMedia = async ({ audio }) => {
   if (!audio) throw new Error("Audio-only test");
   const id = audio.deviceId?.exact || "default";
-  requests.push({ id, noiseSuppression: audio.noiseSuppression, echoCancellation: audio.echoCancellation });
+  requests.push({ id, noiseSuppression: audio.noiseSuppression, echoCancellation: audio.echoCancellation,
+    autoGainControl: audio.autoGainControl, voiceIsolation: audio.voiceIsolation });
   if (id === "missing") throw new DOMException("Device not found", "NotFoundError");
   if (failedCapturesRemaining > 0) {
     failedCapturesRemaining--;
@@ -89,10 +90,10 @@ function Peer({ room, name }) {
   const sessionRecorder = useLessonAutoRecorder({ room, lessonId: "audio-smoke", enabled: name === "teacher", partnerName: "Student", instrument: "Voice" });
   useEffect(() => { if (name === "teacher") recorder = sessionRecorder; }, [name, sessionRecorder]);
   const mic = useLessonMicrophone(room, {
-    audioMode: "TALKING", audioDeviceId: name === "student" ? "missing" : "",
+    audioMode: name === "student" ? "INSTRUMENT" : "TALKING", audioDeviceId: name === "student" ? "missing" : "",
     previewMicrophone: name === "teacher" ? previewMicrophone : undefined,
     isAudioMuted: name === "student",
-  });
+  }, name === "student");
   useEffect(() => { controllers.set(name, mic); }, [name, mic]);
   return <div id={name}><RoomAudioRenderer room={room} />{settingsOpen &&
     <MeetSettings tab="Audio" audioMode={mic.settings.mode} audioDeviceId={mic.settings.deviceId}
@@ -156,7 +157,8 @@ async function checkPreview(root) {
   try {
     if (await resolveMicrophoneId("") !== "usb") throw Error("Loopback default was selected for speech");
     devices.enumerateDevices = async () => inputs;
-    root.render(<PreJoinScreen lesson={{ instrument: "Voice", durationMinutes: 30, partnerName: "Teacher" }}
+    localStorage.setItem("toneroom_audio_mode", "TALKING");
+    root.render(<PreJoinScreen lesson={{ callerRole: "STUDENT", instrument: "Guitar", durationMinutes: 30, partnerName: "Teacher" }}
       onJoin={(_config, track) => { previewMicrophone.current = track; }} />);
     const select = (label, value) => {
       const element = document.querySelector('select[aria-label="' + label + '"]');
@@ -165,8 +167,11 @@ async function checkPreview(root) {
     };
     const preview = () => document.querySelector("video")?.srcObject?.getAudioTracks()[0];
     await until(() => preview() && document.querySelector('option[value="missing"]'), "No preview input");
+    if (document.querySelector('select[aria-label="Audio mode"]').value !== "INSTRUMENT" ||
+        last.audio.noiseSuppression !== false || last.audio.autoGainControl !== false ||
+        last.audio.voiceIsolation !== false || last.audio.echoCancellation !== true) throw Error("Student joined with speech filtering");
     select("Audio mode", "PLAYING");
-    await until(() => last?.audio?.noiseSuppression === false && document.querySelector('select[aria-label="Audio mode"]').value === "PLAYING", "Preview music profile was not applied");
+    await until(() => last?.audio?.echoCancellation === false && document.querySelector('select[aria-label="Audio mode"]').value === "PLAYING", "Headphones profile was not applied");
     const working = preview();
     select("Microphone", "missing");
     await until(() => document.querySelector('[role="alert"]')?.textContent.includes("Could not open"), "Missing preview error");
@@ -239,13 +244,18 @@ async function check() {
     const preview = previewMicrophone.current;
     checks.push("preview preserves a working mic on a failed switch and hands it off on Join");
     await Promise.all([teacher.startAudio(), student.startAudio()]);
+    let connectionError;
     root.render(<>{[[teacher, "teacher", teacherToken], [student, "student", studentToken]].map(([room, name, token]) =>
-      <LiveKitRoom key={name} room={room} token={token} serverUrl={url} audio={false} video={false}>
+      <LiveKitRoom key={name} room={room} token={token} serverUrl={url} audio={false} video={false}
+        onError={error => { connectionError = new Error(`${name} connection failed (${error.name}, code ${error.code}, status ${error.status})`); }}>
         <Peer room={room} name={name} />
       </LiveKitRoom>
     )}</>);
     await sound.resume();
-    await until(() => teacher.state === "connected" && student.state === "connected", "Could not connect test participants");
+    await until(() => {
+      if (connectionError) throw connectionError;
+      return teacher.state === "connected" && student.state === "connected";
+    }, "Could not connect test participants");
     await hear(student, "student", "teacher");
     if (teacher.localParticipant.getTrackPublication(Track.Source.Microphone).track.mediaStreamTrack !== preview) throw Error("Teacher mic was reopened on join");
     checks.push("student hears the teacher on the same microphone opened in preview");
@@ -277,14 +287,23 @@ async function check() {
     failNextCapture = "NotReadableError";
     await controllers.get("student").toggle();
     await hear(teacher, "teacher", "student");
-    checks.push("muted join and student-to-teacher playback");
+    const studentMic = () => student.localParticipant.getTrackPublication(Track.Source.Microphone);
+    for (const mode of ["INSTRUMENT", "PLAYING", "INSTRUMENT"]) {
+      if (controllers.get("student").settings.mode !== mode) await controllers.get("student").selectMode(mode);
+      const last = requests.at(-1);
+      if (studentMic().options?.dtx !== false || last.noiseSuppression !== false ||
+          last.voiceIsolation !== false || last.autoGainControl !== false ||
+          last.echoCancellation !== (mode === "INSTRUMENT")) throw Error("Student instrument capture or sender settings incorrect");
+      await hear(teacher, "teacher", "student");
+    }
+    checks.push("teacher receives student instrument audio on speakers and headphones after muted join");
     const sid = teacher.localParticipant.getTrackPublication(Track.Source.Microphone).trackSid;
     const mic = () => controllers.get("teacher");
     await mic().selectDevice("usb");
     for (const mode of ["PLAYING", "TALKING"]) {
       await mic().selectMode(mode);
       const last = requests.at(-1);
-      if (last.id !== "usb" || last.noiseSuppression !== (mode === "TALKING") || last.echoCancellation !== true) throw new Error("Wrong capture settings");
+      if (last.id !== "usb" || last.noiseSuppression !== (mode === "TALKING") || last.echoCancellation !== (mode === "TALKING")) throw new Error("Wrong capture settings");
       await hear(student, "student", "teacher");
     }
     checks.push("USB input retained in both modes with incoming audio");

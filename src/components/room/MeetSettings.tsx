@@ -5,6 +5,7 @@ import { useRoomContext } from "@livekit/components-react";
 import { RoomEvent } from "livekit-client";
 import { Mic, Video, Settings, Captions, Smile, Volume2 } from "lucide-react";
 import type { AudioMode } from "@/lib/audio-engine";
+import { audioModeLabels } from "@/lib/lesson-prejoin";
 import { getCleanDeviceList } from "@/lib/media-devices";
 import { canRouteLessonAudio } from "@/lib/lesson-speaker";
 import { RoomDialog, RoomSwitch } from "./MeetPrimitives";
@@ -228,21 +229,26 @@ export function MeetSettings({
                 <p className="meet-muted">{isAndroid
                   ? "Android controls the lesson audio on this phone. If your phone offers an output selector during the call, choose Phone speaker there. Tap Test to hear the current output."
                   : "Your browser uses the system audio route. Check your device’s audio output controls for available speakers or headphones."}</p>}
-              <RoomSwitch
-                label="Music mode"
-                description="Preserve instrument tone with stereo audio. Use headphones to avoid echo."
-                checked={audioMode === "PLAYING"}
-                disabled={switchingAudio || busy}
-                onChange={() =>
-                  void run(() =>
-                    onAudioMode(audioMode === "PLAYING" ? "TALKING" : "PLAYING"),
-                  )
-                }
-              />
+              <label className="meet-field">
+                <span>Audio mode</span>
+                <select
+                  aria-label="Audio mode"
+                  value={audioMode}
+                  disabled={switchingAudio || busy}
+                  onChange={event => {
+                    const mode = event.target.value as AudioMode;
+                    void run(() => onAudioMode(mode));
+                  }}
+                >
+                  {Object.entries(audioModeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
               <p className="meet-muted">
                 {audioMode === "PLAYING"
-                  ? "Noise suppression and auto gain control are off to preserve musical notes and full dynamic range."
-                  : "Noise suppression and echo cancellation are on for clear speech."}
+                  ? "Keep headphones on. Echo cancellation, noise suppression and automatic gain are off."
+                  : audioMode === "INSTRUMENT"
+                    ? "Echo cancellation stays on for speakers. If notes cut out, use headphones and select Instrument (headphones)."
+                    : "Noise suppression can filter out music. Choose an instrument mode before playing or singing."}
               </p>
             </>
           )}

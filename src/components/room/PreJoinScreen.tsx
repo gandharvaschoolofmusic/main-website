@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AudioMode } from "@/lib/audio-engine";
 import { microphoneOptions, resolveMicrophoneId } from "@/lib/lesson-microphone";
-import { needsInstrumentHeadphones } from "@/lib/lesson-prejoin";
+import { audioModeLabels, needsInstrumentHeadphones, preferredAudioMode, saveAudioMode } from "@/lib/lesson-prejoin";
 import { getCleanDeviceList, CleanedDeviceOption } from "@/lib/media-devices";
 import { AudioLevelMeter } from "./AudioLevelMeter";
 import { Mic, MicOff, Video as VideoIcon, VideoOff, Music, ArrowLeft } from "lucide-react";
@@ -44,7 +44,8 @@ export function PreJoinScreen({ lesson, onJoin, onCancel, companion = false }: P
   const [selectedAudioDevice, setSelectedAudioDevice] = useState<string>("");
   const [selectedVideoDevice, setSelectedVideoDevice] = useState<string>("");
 
-  const [audioMode, setAudioMode] = useState<AudioMode>("TALKING");
+  const student = lesson.callerRole === "STUDENT" && !lesson.isAdmin;
+  const [audioMode, setAudioMode] = useState<AudioMode>(student ? "INSTRUMENT" : "TALKING");
   const [isVideoMuted, setIsVideoMuted] = useState(!!lesson.isAdmin);
   const [isAudioMuted, setIsAudioMuted] = useState(!!lesson.isAdmin);
   const [headphonesAcknowledged, setHeadphonesAcknowledged] = useState(false);
@@ -150,11 +151,10 @@ export function PreJoinScreen({ lesson, onJoin, onCancel, companion = false }: P
   useEffect(() => {
     let mic = "";
     let cam = "";
-    let mode: AudioMode = "TALKING";
+    const mode = preferredAudioMode(student);
     try {
       mic = localStorage.getItem("toneroom_mic_id") || "";
       cam = localStorage.getItem("toneroom_cam_id") || "";
-      if (localStorage.getItem("toneroom_audio_mode") === "PLAYING") mode = "PLAYING";
       localStorage.removeItem("toneroom_mic_muted");
       localStorage.removeItem("toneroom_cam_muted");
     } catch { /* Storage is optional. */ }
@@ -168,7 +168,7 @@ export function PreJoinScreen({ lesson, onJoin, onCancel, companion = false }: P
       navigator.mediaDevices?.removeEventListener("devicechange", refreshDevices);
       releasePreview();
     };
-  }, [openPreview, releasePreview, refreshDevices]);
+  }, [openPreview, releasePreview, refreshDevices, student]);
 
   useEffect(() => {
     stream?.getAudioTracks().forEach(track => { track.enabled = !isAudioMuted && !companion; });
@@ -196,7 +196,7 @@ export function PreJoinScreen({ lesson, onJoin, onCancel, companion = false }: P
     try {
       localStorage.setItem("toneroom_mic_id", selectedAudioDevice);
       localStorage.setItem("toneroom_cam_id", selectedVideoDevice);
-      localStorage.setItem("toneroom_audio_mode", audioMode);
+      if (!companion) saveAudioMode(student, audioMode);
     } catch {
       // Ignore
     }
@@ -275,8 +275,20 @@ export function PreJoinScreen({ lesson, onJoin, onCancel, companion = false }: P
           {deviceError && <p className="meet-chat-warning mt-4" role="alert">{deviceError}</p>}
         </section>
         <section className="meet-ready"><h1>Ready to join?</h1><p aria-live="polite">{participantNames?.length ? `In the room: ${participantNames.join(", ")}` : participantNames ? "No one has joined yet." : "Your lesson is ready when you are."}</p><button type="button" className="meet-primary-button" disabled={!canJoin} onClick={handleJoin}>Join now</button>
-          {needsHeadphones && <p className="meet-chat-warning">Confirm headphones, turn off your microphone, or choose Talking Mode to join.</p>}
-          <div className="meet-prejoin-audio"><label><span><Music size={16} className="inline mr-2"/>Audio mode</span><select aria-label="Audio mode" value={audioMode} onChange={(event) => changeMode(event.target.value as AudioMode)}><option value="TALKING">Talking Mode</option><option value="PLAYING">Instrument Mode</option></select></label>{audioMode === "PLAYING" && <label className="meet-headphone-check"><input type="checkbox" checked={headphonesAcknowledged} onChange={(event) => setHeadphonesAcknowledged(event.target.checked)}/><span>I’m wearing headphones to prevent echo in Instrument Mode.</span></label>}</div>
+          {needsHeadphones && <p className="meet-chat-warning">Confirm headphones or choose Instrument (speakers) to join.</p>}
+          {!companion && <div className="meet-prejoin-audio">
+            <label>
+              <span><Music size={16} className="inline mr-2"/>Audio mode</span>
+              <select aria-label="Audio mode" value={audioMode} onChange={(event) => changeMode(event.target.value as AudioMode)}>
+                {Object.entries(audioModeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            {audioMode === "PLAYING" && <label className="meet-headphone-check">
+              <input type="checkbox" checked={headphonesAcknowledged} onChange={(event) => setHeadphonesAcknowledged(event.target.checked)}/>
+              <span>I’m wearing headphones to prevent echo.</span>
+            </label>}
+            {audioMode === "TALKING" && <p className="meet-chat-warning">Switch to an instrument mode before playing or singing.</p>}
+          </div>}
           <button type="button" className="meet-text-button" onClick={handleCancel}><ArrowLeft size={16}/>Back to dashboard</button>
         </section>
       </main>

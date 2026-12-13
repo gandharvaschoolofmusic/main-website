@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocalParticipant } from "@livekit/components-react";
 import { RoomEvent, TrackEvent, type Room } from "livekit-client";
 import type { AudioMode } from "@/lib/audio-engine";
+import { saveAudioMode } from "@/lib/lesson-prejoin";
 import {
   enableLessonMicrophone, microphoneTrack, resolveMicrophoneId, restartLessonMicrophone,
   type MicrophoneSettings,
@@ -12,7 +13,7 @@ import {
 export function useLessonMicrophone(room: Room, initial: {
   audioMode: AudioMode; audioDeviceId: string; isAudioMuted?: boolean;
   previewMicrophone?: { current: MediaStreamTrack | null };
-}) {
+}, student = false) {
   const { isMicrophoneEnabled: enabled, microphoneTrack: publication } = useLocalParticipant({ room });
   const [settings, setSettings] = useState<MicrophoneSettings>({
     mode: initial.audioMode, deviceId: initial.audioDeviceId,
@@ -90,9 +91,9 @@ export function useLessonMicrophone(room: Room, initial: {
     setSettings(next);
     try {
       localStorage.setItem("toneroom_mic_id", next.deviceId);
-      localStorage.setItem("toneroom_audio_mode", next.mode);
+      if (patch.mode) saveAudioMode(student, next.mode);
     } catch { /* Storage is optional. */ }
-  }), [room, run]);
+  }), [room, run, student]);
 
   // LiveKit can independently restart a disconnected USB input on the OS default.
   // Restore the chosen processing profile to that input and update the picker.

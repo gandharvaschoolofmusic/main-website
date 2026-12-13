@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Room, type RoomOptions, AudioPresets, VideoPresets } from "livekit-client";
+import { Room, type RoomOptions, VideoPresets } from "livekit-client";
+import { lessonAudioPublishOptions, microphoneOptions } from "@/lib/lesson-microphone";
 import { preferPhoneSpeaker } from "@/lib/lesson-speaker";
 import "./meet-room.css";
 
@@ -30,13 +31,6 @@ interface LessonRoomClientProps {
 const lessonRoomOptions: RoomOptions = {
   adaptiveStream: true,
   dynacast: true,
-  audioCaptureDefaults: {
-    echoCancellation: true,
-    noiseSuppression: true,
-    autoGainControl: true,
-    channelCount: 1,
-    sampleRate: 48000,
-  },
   videoCaptureDefaults: {
     resolution: VideoPresets.h720.resolution,
   },
@@ -48,10 +42,7 @@ const lessonRoomOptions: RoomOptions = {
     ],
     videoCodec: "vp8",
     backupCodec: true,
-    dtx: true,
-    red: true,
-    forceStereo: false,
-    audioPreset: AudioPresets.music,
+    ...lessonAudioPublishOptions,
     videoEncoding: {
       maxBitrate: 750_000,
       maxFramerate: 24,
@@ -111,7 +102,10 @@ export function LessonRoomClient({ lesson }: LessonRoomClientProps) {
   }, microphone?: MediaStreamTrack) => {
     if (companion) microphone?.stop();
     previewMicrophone.current = companion ? null : microphone ?? null;
-    room.current ??= new Room(lessonRoomOptions);
+    room.current ??= new Room({
+      ...lessonRoomOptions,
+      audioCaptureDefaults: microphoneOptions({ mode: config.audioMode, deviceId: "" }),
+    });
     // Use the Join gesture while the browser still permits starting playback.
     void room.current.startAudio().catch(() => {});
     setJoinedConfig({ ...config, isAudioMuted: companion || config.isAudioMuted });

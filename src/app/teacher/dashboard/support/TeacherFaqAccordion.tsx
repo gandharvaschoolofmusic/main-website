@@ -27,7 +27,7 @@ const faqs: FAQItem[] = [
   {
     question: "How do I optimize microphone and audio quality for instrument instruction?",
     answer:
-      "We recommend using wired studio headphones and an external USB condenser microphone. Inside the LiveKit video classroom, toggle on 'Original Sound / Music Mode' to prevent browser echo cancellation from filtering instrument overtones.",
+      "Ask the person playing to open Sound settings and choose Instrument (speakers) under Audio mode. If notes still cut out, plug in headphones and choose Instrument (headphones) to turn off echo cancellation. Check that the selected microphone picks up the instrument.",
   },
   {
     question: "Can I block specific dates for holidays or performance tours?",

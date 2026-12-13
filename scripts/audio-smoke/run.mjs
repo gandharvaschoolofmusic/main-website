@@ -3,7 +3,7 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -12,9 +12,11 @@ import { build } from "esbuild";
 import dotenv from "dotenv";
 import { AccessToken } from "livekit-server-sdk";
 
-dotenv.config({ path: [".env.local", ".env"], quiet: true });
+// --local exercises Chromium capture and a WebRTC loopback without cloud credentials.
+const local = process.argv.includes("--local");
+if (!local) dotenv.config({ path: [".env.local", ".env"], quiet: true });
 const url = process.env.NEXT_PUBLIC_LIVEKIT_URL || process.env.LIVEKIT_URL;
-if (!url || !process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET) {
+if (!local && (!url || !process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET)) {
   throw new Error("Configure the LiveKit URL, API key and secret before running the audio check.");
 }
 const instance = randomUUID();
@@ -24,9 +26,9 @@ async function token(identity) {
   access.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true });
   return access.toJwt();
 }
-const session = { url, teacherToken: await token("teacher"), studentToken: await token("student") };
+const session = local ? {} : { url, teacherToken: await token("teacher"), studentToken: await token("student") };
 const bundle = await build({
-  entryPoints: ["scripts/audio-smoke/participants.jsx"], bundle: true, write: false,
+  entryPoints: [local ? "scripts/audio-smoke/loopback.jsx" : "scripts/audio-smoke/participants.jsx"], bundle: true, write: false,
   jsx: "automatic", define: { "process.env.NODE_ENV": '"production"', "process.env.LOG_LEVEL": "undefined" },
 });
 const prefix = "/" + instance + "/";
@@ -61,11 +63,23 @@ const profile = await mkdtemp(path.join(tmpdir(), "lesson-audio-probe-"));
 let child;
 let timer;
 try {
+  const input = path.join(profile, "test-input.wav");
+  if (local) {
+    // Continuous 997 Hz calibration signal, mono PCM at 48 kHz.
+    const wav = Buffer.alloc(44 + 48000 * 2);
+    wav.write("RIFF"); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(48000, 24); wav.writeUInt32LE(96000, 28); wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(wav.length - 44, 40);
+    for (let i = 0; i < 48000; i++) wav.writeInt16LE(Math.round(2400 * Math.sin(2 * Math.PI * 997 * i / 48000)), 44 + 2 * i);
+    await writeFile(input, wav);
+  }
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   child = spawn(browser, [
     "--headless=new", "--no-first-run", "--disable-extensions", "--disable-background-networking",
     "--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream",
+    ...(local ? ["--use-file-for-fake-audio-capture=" + input] : []),
     "--use-fake-ui-for-media-stream", "--mute-audio", "--user-data-dir=" + profile,
     "http://127.0.0.1:" + server.address().port + prefix,
   ], { windowsHide: true, stdio: "ignore" });

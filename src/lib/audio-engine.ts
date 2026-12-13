@@ -1,6 +1,6 @@
 import { logger } from "@/lib/logger";
 
-export type AudioMode = "TALKING" | "PLAYING";
+export type AudioMode = "TALKING" | "INSTRUMENT" | "PLAYING";
 
 /**
  * Web Audio API real-time RMS and Peak Level Analyser for VU Metering.

@@ -35,12 +35,12 @@ const bundle = await build({
 const mod = { exports: {} };
 new Function("require", "module", "exports", bundle.outputFiles[0].text)(createRequire(import.meta.url), mod, mod.exports);
 const { needsInstrumentHeadphones, formatProfileLocation, formatTimezoneLabel, GET } = mod.exports;
-for (const audioMode of ["TALKING", "PLAYING"]) {
+for (const audioMode of ["TALKING", "INSTRUMENT", "PLAYING"]) {
   for (const isAudioMuted of [true, false]) {
     for (const companion of [true, false]) {
       for (const headphonesAcknowledged of [true, false]) {
         const blocked = needsInstrumentHeadphones({ audioMode, isAudioMuted, companion, headphonesAcknowledged });
-        if (isAudioMuted || companion || audioMode === "TALKING" || headphonesAcknowledged) assert.equal(blocked, false);
+        if (isAudioMuted || companion || audioMode !== "PLAYING" || headphonesAcknowledged) assert.equal(blocked, false);
         else assert.equal(blocked, true);
       }
     }

@@ -12,6 +12,7 @@ import { Track } from "livekit-client";
 import { RAISED_HAND_ATTRIBUTE } from "@/lib/room-participation";
 import { TurnTakingState } from "./TurnTakingControls";
 import { AudioMode } from "@/lib/audio-engine";
+import { audioModeLabels } from "@/lib/lesson-prejoin";
 import {
   MultiCameraState,
   CAMERA_ANGLE_PRESETS,
@@ -882,10 +883,10 @@ function StageTile({
               className={`flex items-center gap-1.5 bg-black/80 backdrop-blur-md rounded-xl text-cta font-semibold shadow-lg flex-shrink-0 whitespace-nowrap ${
                 isDominant ? "px-2.5 py-1 text-[10px]" : "px-1.5 py-0.5 text-[9px]"
               }`}
-              title={`Audio calibration: ${audioMode === "PLAYING" ? "48kHz Pure Tone" : "Speech Mode"}`}
+              title={audioModeLabels[audioMode]}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{audioMode === "PLAYING" ? "48kHz" : isDominant ? "Speech" : "Mic"}</span>
+              <span>{audioMode === "TALKING" ? "Speech" : "Instrument"}</span>
             </div>
           )}
         </div>

@@ -44,6 +44,7 @@ interface LessonRoomProps {
     durationMinutes: number;
     partnerName: string;
     isTeacher: boolean;
+    isAdmin?: boolean;
     companion?: boolean;
     callerRole?: "TEACHER" | "STUDENT";
     lessonSource?: string | null;
@@ -242,7 +243,7 @@ function LessonRoomContent({
 }) {
   const room = useRoomContext();
 
-  const mic = useLessonMicrophone(room, initialConfig);
+  const mic = useLessonMicrophone(room, initialConfig, lesson.callerRole === "STUDENT" && !lesson.isAdmin);
   useLessonAudioPlayback(room);
   const [isVideoOff, setIsVideoOff] = useState(Boolean(initialConfig.isVideoMuted));
   const [isScreenSharing, setIsScreenSharing] = useState(false);

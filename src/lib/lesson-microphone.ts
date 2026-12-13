@@ -10,9 +10,12 @@ export function microphoneOptions({ mode, deviceId }: MicrophoneSettings): Audio
     // Explicit choices must not silently capture a different (possibly silent) input.
     // Joining with a stale saved ID falls back in enableLessonMicrophone below.
     deviceId: deviceId ? { exact: deviceId } : { ideal: "default" },
-    echoCancellation: true,
-    noiseSuppression: speech, // In Instrument Mode (PLAYING), suppression is off to preserve harmonics & singing notes
-    autoGainControl: speech,  // In Instrument Mode (PLAYING), AGC is off to prevent volume pumping on musical attacks
+    // Only the headphones profile can safely bypass acoustic echo cancellation.
+    echoCancellation: mode !== "PLAYING",
+    noiseSuppression: speech,
+    autoGainControl: speech,
+    // LiveKit otherwise enables voice isolation when it opens a fresh microphone.
+    voiceIsolation: false,
     channelCount: { ideal: speech ? 1 : 2 },
     sampleRate: { ideal: 48000 },
   };
@@ -32,12 +35,12 @@ export function microphoneTrack(room: Room) {
   return room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
 }
 
-// 48kbps Opus full-band with DTX (silence detection) and RED (packet loss redundancy)
-// Ensures both speaking and singing/instruments are crystal clear without saturating Wi-Fi uplink.
-const publishOptions: TrackPublishDefaults = {
+// Changing capture mode reuses the same sender. Keep it transmitting even when
+// Opus classifies a sustained note or a quiet attack as non-speech.
+export const lessonAudioPublishOptions: TrackPublishDefaults = {
   audioPreset: AudioPresets.music,
   forceStereo: false,
-  dtx: true,
+  dtx: false,
   red: true,
 };
 
@@ -49,7 +52,7 @@ export async function enableLessonMicrophone(
   if (preview?.readyState === "live" && !preview.muted && preview.enabled && !microphoneTrack(room)) {
     const track = new LocalAudioTrack(preview, microphoneOptions(settings), false);
     try {
-      await room.localParticipant.publishTrack(track, { ...publishOptions, source: Track.Source.Microphone });
+      await room.localParticipant.publishTrack(track, { ...lessonAudioPublishOptions, source: Track.Source.Microphone });
       return settings;
     } catch {
       track.stop();
@@ -72,7 +75,7 @@ export async function enableLessonMicrophone(
         signal.throwIfAborted();
       }
       const publication = await room.localParticipant.setMicrophoneEnabled(
-        true, microphoneOptions(selected), publishOptions,
+        true, microphoneOptions(selected), lessonAudioPublishOptions,
       );
       if (!publication?.audioTrack || publication.audioTrack.mediaStreamTrack.readyState !== "live") {
         throw new Error("Microphone did not start. Choose a microphone or turn it on again.");
