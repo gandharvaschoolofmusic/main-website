@@ -5,6 +5,7 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
+      whatsAppVersion?: string;
       role: Role;
       emailVerified: Date | null;
       timezone: string;

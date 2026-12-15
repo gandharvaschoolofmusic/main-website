@@ -5,6 +5,20 @@ import { logger } from "@/lib/logger";
 
 // Keep database checks in server auth, outside the lightweight middleware config.
 export const validateSessionJwt: NonNullable<NonNullable<NextAuthConfig["callbacks"]>["jwt"]> = async (params) => {
+  // Only a fresh login can acquire a WhatsApp session. A role change, removal
+  // or remote sign-out invalidates all previous staff sessions.
+  const userId = params.user?.id ?? params.token.id;
+  if (typeof userId === "string" && (params.user || params.token.whatsAppVersion)) {
+    const member = await db.whatsAppMember.findUnique({
+      where: { userId },
+      select: { sessionVersion: true, user: { select: { isActive: true } } },
+    });
+    if (params.user) {
+      params.token.whatsAppVersion = member?.user.isActive ? member.sessionVersion : undefined;
+    } else if (!member?.user.isActive || member.sessionVersion !== params.token.whatsAppVersion) {
+      return null;
+    }
+  }
   // Check the existing authenticated token before applying client session updates.
   // A fresh login has a verified user and receives a new ID in the base callback.
   if (!params.user && params.token.role === "ADMIN" && typeof params.token.sessionId === "string") {

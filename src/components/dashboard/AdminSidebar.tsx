@@ -11,6 +11,7 @@ import {
   GraduationCap,
   BookOpen,
   Calendar,
+  MessageCircle,
   Video,
   CreditCard,
   Banknote,
@@ -69,6 +70,11 @@ const navItems: NavItem[] = [
     name: "Classes",
     href: "/admin/lessons",
     icon: Calendar,
+  },
+  {
+    name: "WhatsApp",
+    href: "/admin/whatsapp",
+    icon: MessageCircle,
   },
   {
     name: "Recordings",

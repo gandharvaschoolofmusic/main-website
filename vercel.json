@@ -2,6 +2,10 @@
   "regions": ["icn1"],
   "crons": [
     {
+      "path": "/api/cron/whatsapp",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/reminders",
       "schedule": "*/5 * * * *"
     },

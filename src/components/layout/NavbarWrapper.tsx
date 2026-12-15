@@ -6,12 +6,14 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { LandingHeader } from "@/components/home/LandingHeader";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { MessageCircle } from "lucide-react";
 
 export type NavbarUser = {
   id?: string;
   name?: string | null;
   email?: string | null;
   role?: string;
+  hasWhatsApp?: boolean;
   emailVerified?: Date | null;
   image?: string | null;
 };
@@ -91,6 +93,12 @@ export function NavbarWrapper({
             <div className="flex items-center gap-2 sm:gap-3.5">
               {/* 1. Notification Bell */}
               <NotificationBell userRole={user.role} />
+              {user.hasWhatsApp && user.role !== "ADMIN" && (
+                <Link href="/dashboard/whatsapp" aria-label="WhatsApp" className="flex items-center gap-2 rounded-xl bg-white/15 p-2 text-sm text-white hover:bg-white/25">
+                  <MessageCircle size={18} />
+                  <span className="hidden sm:inline">WhatsApp</span>
+                </Link>
+              )}
 
               {/* 2. Dashboard logo / button */}
               <Link

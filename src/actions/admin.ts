@@ -31,6 +31,7 @@ import { revalidatePath, revalidateTag, updateTag } from "next/cache";
 import { logger } from "@/lib/logger";
 import { generateUniqueLessonTrackingCode, getLessonTrackingId } from "@/lib/lesson-tracking";
 import { generateNextStudentId, generateNextTrialId, generateNextPaymentReceiptId } from "@/lib/id-generator";
+import { recordPackage, recordTeacher } from "@/lib/whatsapp/packages";
 import { createNotification } from "@/actions/notifications";
 import { teacherPayoutRupeesToMinor } from "@/lib/custom-teacher-payout";
 import { calculateLessonPayoutMinor } from "@/lib/teacher-payout";
@@ -328,6 +329,7 @@ export async function reassignEnrollmentTeacherAction(input: {
         data: { teacherId: input.teacherId },
       });
 
+      if (enrollment.teacherId !== input.teacherId) await recordTeacher(tx, input.enrollmentId, input.teacherId);
       if (input.updateUpcomingLessons) {
         await tx.lesson.updateMany({
           where: {
@@ -1223,6 +1225,7 @@ export async function saveFullEnrollmentPlanAction(input: {
           },
         });
 
+        if (teacherAssignmentChanged) await recordTeacher(tx, existingEnrollmentId, input.teacherId || null);
         if (isTerminatedStatus) {
           // If enrollment is cancelled or refunded, cancel its future sessions.
           await tx.lesson.updateMany({
@@ -1253,20 +1256,28 @@ export async function saveFullEnrollmentPlanAction(input: {
         }
       });
     } else {
-      const created = await db.enrollment.create({
-        data: {
-          studentId: student.id,
-          courseId: course.id,
-          teacherId: input.teacherId || null,
-          sessionsRemaining: totalSessions,
-          status: targetStatus,
-          completedAt: isCompletedStatus ? new Date() : null,
-          adminNotes: input.adminNotes || "Created from Enrollment Planner",
-          customFeeMinorUnits:
-            input.paymentFeeRupees !== undefined
-              ? Math.round(input.paymentFeeRupees * 100)
-              : undefined,
-        },
+      const created = await db.$transaction(async tx => {
+        const enrollment = await tx.enrollment.create({
+          data: {
+            studentId: student.id,
+            courseId: course.id,
+            trialRequestId: input.trialRequestId || null,
+            convertedFromTrial: Boolean(input.trialRequestId),
+            teacherId: input.teacherId || null,
+            sessionsRemaining: totalSessions,
+            status: targetStatus,
+            completedAt: isCompletedStatus ? new Date() : null,
+            adminNotes: input.adminNotes || "Created from Enrollment Planner",
+            customFeeMinorUnits:
+              input.paymentFeeRupees !== undefined
+                ? Math.round(input.paymentFeeRupees * 100)
+                : undefined,
+          },
+        });
+        if (input.trialRequestId && !isTerminatedStatus) {
+          await recordPackage(tx, input.trialRequestId, enrollment);
+        }
+        return enrollment;
       });
       targetEnrollmentId = created.id;
     }

@@ -1,0 +1,17 @@
+{
+  "id": "/dashboard/whatsapp",
+  "name": "Gandharva WhatsApp",
+  "short_name": "Gandharva",
+  "start_url": "/dashboard/whatsapp",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#421475",
+  "background_color": "#f8f7fc",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

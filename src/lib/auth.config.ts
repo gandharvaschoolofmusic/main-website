@@ -141,7 +141,6 @@ export const authConfig: NextAuthConfig = {
       }
 
       if (trigger === "update" && session) {
-        if (session.user?.role) token.role = session.user.role;
         if (session.user?.emailVerified) token.emailVerified = session.user.emailVerified;
         if (session.user?.timezone) token.timezone = session.user.timezone;
         if (session.user?.email) token.email = session.user.email;
@@ -154,6 +153,7 @@ export const authConfig: NextAuthConfig = {
     session({ session, token }) {
       if (token && session.user) {
         session.user.id = token.id as string;
+        session.user.whatsAppVersion = typeof token.whatsAppVersion === "string" ? token.whatsAppVersion : undefined;
         session.user.role = token.role as Role;
         session.user.emailVerified = (token.emailVerified as Date) ?? null;
         session.user.timezone = (token.timezone as string) ?? "UTC";

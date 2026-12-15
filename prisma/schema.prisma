@@ -56,6 +56,7 @@ model User {
   resourcesReceived       ResourceShare[]           @relation("StudentReceivedResources")
   sessions                Session[]
   adminDeviceSessions     AdminDeviceSession[]
+  whatsAppMember          WhatsAppMember?
   trialStatus             StudentTrialStatus?
   supportTickets          SupportTicket[]
   teacherProfile          TeacherProfile?
@@ -63,6 +64,179 @@ model User {
   trialRequestsAsStudent  TrialRequest[]            @relation("StudentTrialRequests")
   trialFeedbackAsTeacher  TrialFeedback[]           @relation("TeacherTrialFeedback")
   trialFeedbackAsStudent  TrialFeedback[]           @relation("StudentTrialFeedback")
+}
+
+enum WhatsAppRole {
+  OWNER
+  ADMIN
+  EXECUTIVE
+}
+
+model WhatsAppMember {
+  devices WhatsAppPush[]
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role WhatsAppRole
+  sessionVersion String @default(uuid())
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+}
+
+// Preserve the actor and subject IDs even after an account is removed.
+model WhatsAppAccessEvent {
+  id String @id @default(cuid())
+  actorId String?
+  subjectId String
+  action String
+  previousRole WhatsAppRole?
+  nextRole WhatsAppRole?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt])
+}
+
+model WhatsAppTemplate {
+  id String @id
+  account String
+  name String
+  language String
+  category String
+  status String
+  body String
+  reason String?
+  supported Boolean
+  syncedAt DateTime @db.Timestamptz(6)
+
+  @@index([account, name])
+}
+
+model WhatsAppRule {
+  phoneId String
+  trigger String
+  templateId String
+  enabled Boolean @default(false)
+  changedAt DateTime @default(now()) @db.Timestamptz(6)
+  changedBy String
+
+  @@id([phoneId, trigger])
+}
+
+model WhatsAppJob {
+  id String @id
+  phoneId String
+  trigger String
+  templateId String
+  recordId String
+  audience String
+  eventAt DateTime @db.Timestamptz(6)
+  runAt DateTime @db.Timestamptz(6)
+  expiresAt DateTime @db.Timestamptz(6)
+  state String @default("READY")
+  attempts Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([phoneId, state, runAt])
+}
+
+model WhatsAppChat {
+  query WhatsAppQuery?
+  chatKey String @id
+  phoneId String
+  contact String
+  label String?
+  country String?
+  blocked Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([phoneId, createdAt])
+}
+
+model WhatsAppPush {
+  id String @id
+  userId String
+  member WhatsAppMember @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  version String
+  payload String
+  messages Boolean @default(false)
+  unassigned Boolean @default(false)
+  @@index([userId])
+}
+
+model WhatsAppQuery {
+  chatKey String @id
+  chat WhatsAppChat @relation(fields: [chatKey], references: [chatKey], onDelete: Cascade, onUpdate: NoAction)
+  phoneId String
+  ownerId String?
+  profile String?
+  course String?
+  trialId String? @unique
+  followAt DateTime? @db.Timestamptz(6)
+  lost Boolean @default(false)
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  @@index([phoneId, createdAt])
+}
+
+model WhatsAppPackage {
+  trialId String @id
+  enrollmentId String @unique
+  ownerId String
+  purchasedAt DateTime @default(now()) @db.Timestamptz(6)
+  startsAt DateTime @db.Timestamptz(6)
+  expiresAt DateTime? @db.Timestamptz(6)
+  sessions String[]
+  teachers Json
+}
+
+model WhatsAppView {
+  chatKey String
+  staffId String
+  pinned Boolean @default(false)
+  readAt DateTime? @db.Timestamptz(6)
+  markedUnread Boolean @default(false)
+
+  @@id([staffId, chatKey])
+}
+
+model WhatsAppNote {
+  id String @id
+  chatKey String
+  staffId String
+  payload String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([chatKey, createdAt])
+}
+
+model WhatsAppMessage {
+  id          String   @id @default(uuid())
+  phoneId     String
+  chatKey     String
+  metaId      String?  @unique
+  direction   String
+  kind        String
+  payload     String
+  consent     Boolean?
+  staffId     String?
+  state       String
+  errorCode   Int?
+  occurredAt  DateTime @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([phoneId, chatKey, occurredAt])
+  @@index([phoneId, createdAt])
+}
+
+// Receipts can arrive before the outbound HTTP response or out of order.
+model WhatsAppReceipt {
+  phoneId     String
+  metaId      String
+  status      String
+  occurredAt  DateTime @db.Timestamptz(6)
+  errorCode   Int?
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([phoneId, metaId, status])
+  @@index([phoneId, createdAt])
 }
 
 model Account {

@@ -429,11 +429,15 @@ export default async function AdminEnrollmentsPage(props: {
     }
   }
 
-  // A converted trial opens the planner with its own student as the only selectable match.
+  // An assigned WhatsApp trial can start conversion in the planner itself.
   if (initialTrialId && !data.formattedTrialLeads.some((trial) => trial.id === initialTrialId)) {
     try {
+      const prospect = await db.whatsAppQuery.findFirst({
+        where: { trialId: initialTrialId, ownerId: { not: null }, lost: false },
+        select: { chatKey: true },
+      });
       const trial = await db.trialRequest.findFirst({
-        where: { id: initialTrialId, isConverted: true },
+        where: { id: initialTrialId, ...(prospect ? {} : { isConverted: true }), status: { notIn: ["NOT_CONVERTED", "CANCELLED"] } },
         select: {
           id: true,
           customId: true,
