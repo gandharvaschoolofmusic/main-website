@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { authorizeWhatsApp, bootstrapOwner, changeAccess } from "../src/lib/whatsapp/access";
+import { authorizeWhatsApp, bootstrapOwner, changeAccess, firstAdminGrant } from "../src/lib/whatsapp/access";
 import { can, permissions, type Permission } from "../src/lib/whatsapp/permissions";
 
 async function run() {
@@ -14,7 +14,10 @@ async function run() {
     INSERT INTO "User" ("id","email","role") VALUES
     ('o','o@test.local','ADMIN'),('a','a@test.local','TEACHER'),('e','e@test.local','STUDENT'),
     ('x','x@test.local','ADMIN');
-    UPDATE "User" SET "emailVerified"=NULL WHERE id='x';`);
+    UPDATE "User" SET "emailVerified"=NULL WHERE id='x';
+    CREATE TABLE "AdminDeviceSession" ("sessionId" text primary key, "userId" text, "isRevoked" boolean, "loginAt" timestamptz);
+    INSERT INTO "AdminDeviceSession" VALUES ('old','x',false,now()-interval '1 day'),
+      ('blocked','x',true,now()),('new','x',false,now()+interval '1 day'),('owner','o',false,now());`);
   await pg.exec(readFileSync("prisma/migrations/20261215090000_whatsapp_access/migration.sql","utf8"));
   const server = new PGLiteSocketServer({db:pg,host:"127.0.0.1",port: 55439});
   await server.start();
@@ -47,6 +50,23 @@ async function run() {
     await changeAccess(db,owner,{userId:"e",action:"REMOVE"});
     assert.equal(await db.whatsAppMember.count(),2);
     assert.equal(await db.whatsAppAccessEvent.count(),6);
+    const refresh = (device="old") => firstAdminGrant(db,"x",device);
+    assert.equal(await refresh(),undefined);
+    assert.equal(await firstAdminGrant(db,"o","owner"),undefined);
+    await pg.exec(`UPDATE "User" SET "emailVerified"=now() WHERE id='x'`);
+    await changeAccess(db,owner,{email:"x@test.local",action:"ADMIN"});
+    const version=await refresh();
+    assert.equal(await authorizeWhatsApp(db,{id:"x",whatsAppVersion:version},"chat"),"ADMIN");
+    await assert.rejects(authorizeWhatsApp(db,{id:"x",whatsAppVersion:version},"manage"),/permission/);
+    for(const device of ["blocked","new","owner","missing"]) assert.equal(await refresh(device),undefined);
+    await pg.exec(`UPDATE "User" SET "emailVerified"=NULL WHERE id='x'`);
+    assert.equal(await refresh(),undefined);
+    await pg.exec(`UPDATE "User" SET "emailVerified"=now() WHERE id='x'`);
+    await changeAccess(db,owner,{userId:"x",action:"REMOVE"});
+    assert.equal(await refresh(),undefined);
+    await changeAccess(db,owner,{email:"x@test.local",action:"ADMIN"});
+    assert.equal(await refresh(),undefined);
+    await assert.rejects(authorizeWhatsApp(db,{id:"x",whatsAppVersion:version},"chat"),/permission/);
     await pg.exec(`UPDATE "User" SET "isActive"=false WHERE id='o'`);
     await assert.rejects(authorizeWhatsApp(db,owner,"chat"),/permission/);
     console.log("WhatsApp access tests passed");

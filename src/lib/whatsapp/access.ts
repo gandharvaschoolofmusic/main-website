@@ -4,6 +4,27 @@ import { ForbiddenError } from "../errors";
 
 export type Identity = { id: string; whatsAppVersion?: string };
 
+// An existing platform admin device can pick up its first WhatsApp Admin
+// grant. Never use this path to replace a stale version or restore revoked access.
+export async function firstAdminGrant(db: Prisma.TransactionClient, userId: string, sessionId: string) {
+  const [grant] = await db.$queryRaw<{ sessionVersion: string }[]>`
+    SELECT m."sessionVersion"
+    FROM "AdminDeviceSession" d
+    JOIN "User" u ON u.id = d."userId"
+    JOIN "WhatsAppMember" m ON m."userId" = u.id
+    WHERE d."sessionId" = ${sessionId} AND d."userId" = ${userId}
+      AND NOT d."isRevoked" AND d."loginAt" <= m."createdAt"
+      AND u."isActive" AND u."emailVerified" IS NOT NULL
+      AND u.role = 'ADMIN' AND m.role = 'ADMIN'
+      AND (SELECT count(*) FROM "WhatsAppAccessEvent" e
+           WHERE e."subjectId" = u.id AND e.action IN ('ADMIN','EXECUTIVE','REMOVE','SIGN_OUT','BOOTSTRAP')) = 1
+      AND EXISTS (SELECT 1 FROM "WhatsAppAccessEvent" e
+                  WHERE e."subjectId" = u.id AND e.action = 'ADMIN'
+                    AND e."previousRole" IS NULL AND e."nextRole" = 'ADMIN')
+  `;
+  return grant?.sessionVersion;
+}
+
 export async function authorizeWhatsApp(db: Prisma.TransactionClient, identity: Identity, permission: Permission) {
   if (!identity.id || !identity.whatsAppVersion) throw new ForbiddenError();
   const member = await db.whatsAppMember.findUnique({
