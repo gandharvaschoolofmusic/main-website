@@ -18,6 +18,7 @@ import {
   adminRecordEnrollmentPaymentAction,
 } from "@/actions/admin";
 import { adminRejectCourseRequestAction } from "@/actions/courses";
+import { rescheduleFollowingLessons } from "@/actions/enrollment-reschedule";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Globe,
@@ -72,6 +73,7 @@ import {
 
 export interface ScheduledLessonData {
   id: string;
+  isGroup?: boolean;
   trackingCode: string;
   startsAt: string;
   durationMinutes: number;
@@ -480,6 +482,12 @@ export function AdminEnrollmentsManager({
     );
   }, [reschedulingLessonId, activeEnrollment]);
   const [rescheduleDateInput, setRescheduleDateInput] = useState<string>("");
+  const [moveFollowing, setMoveFollowing] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState("");
+  const [series, setSeries] = useState<ScheduledLessonData[]>([]);
+  const shift = rescheduleDateInput && series.length
+    ? fromISTInputToUtc(rescheduleDateInput).getTime() - Date.parse(series[0].startsAt)
+    : 0;
   const [reassigningLessonId, setReassigningLessonId] = useState<string | null>(null);
   const [reassignTeacherId, setReassignTeacherId] = useState<string>("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -1285,10 +1293,40 @@ export function AdminEnrollmentsManager({
 
   // ─── 4. RESCHEDULE EXISTING LESSON ───────────────────────────────────
   const handleReschedule = (lessonId: string) => {
-    if (!rescheduleDateInput) return;
+    if (!rescheduleDateInput || isPending || !activeEnrollment) return;
+    setRescheduleError("");
 
     startTransition(async () => {
-      const utcStartsAtIso = fromISTInputToUtc(rescheduleDateInput).toISOString();
+      const proposed = fromISTInputToUtc(rescheduleDateInput);
+      if (!Number.isFinite(proposed.getTime())) {
+        setRescheduleError("Choose a valid date and time.");
+        return;
+      }
+      const utcStartsAtIso = proposed.toISOString();
+      if (moveFollowing) {
+        const result = await rescheduleFollowingLessons({
+          lessonId, enrollmentId: activeEnrollment.id, startsAt: utcStartsAtIso,
+          expected: series.map(({id, startsAt}) => ({id, startsAt})),
+        }).catch(() => ({ error: "Unable to confirm the change. Refresh the schedule before retrying." }));
+        if (!("updates" in result) || !result.updates) {
+          setRescheduleError(result.error || "Could not move the lessons.");
+          return;
+        }
+        const moved = new Map(result.updates.map(l => [l.id, l]));
+        setEnrollments(prev => prev.map(enr => enr.id !== activeEnrollment.id ? enr : {
+          ...enr,
+          lessons: enr.lessons.map(l => {
+            const update = moved.get(l.id);
+            return update ? {
+              ...l, startsAt: update.startsAt, status: "RESCHEDULED",
+              payoutRupees: update.payoutMinor == null ? l.payoutRupees : update.payoutMinor / 100,
+            } : l;
+          }).sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+        }));
+        setReschedulingLessonId(null);
+        showToast(`${moved.size} lessons rescheduled.`, "success");
+        return;
+      }
       const res = await rescheduleEnrollmentLessonAction({
         lessonId,
         startsAt: utcStartsAtIso,
@@ -2955,6 +2993,16 @@ export function AdminEnrollmentsManager({
                                         type="button"
                                         onClick={() => {
                                           setReschedulingLessonId(lesson.id);
+                                          setMoveFollowing(false);
+                                          setRescheduleError("");
+                                          const start = Date.parse(lesson.startsAt);
+                                          setSeries(!lesson.isGroup && start > Date.now() ? [
+                                            lesson,
+                                            ...activeEnrollment.lessons.filter(l =>
+                                              !l.isGroup && Date.parse(l.startsAt) > start &&
+                                              (l.status === "SCHEDULED" || l.status === "RESCHEDULED")
+                                            ).sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+                                          ] : []);
                                           setRescheduleDateInput(toISTInputString(lesson.startsAt));
                                         }}
                                         className="text-[11px] text-[#3C096C] font-bold hover:underline"
@@ -3594,7 +3642,7 @@ export function AdminEnrollmentsManager({
       {/* ─── APPLE-DESIGN RESCHEDULE 1-ON-1 LESSON MODAL ─── */}
       {reschedulingLesson && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200/90 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 font-sans">
+          <div role="dialog" aria-label="Reschedule lesson" className="w-full max-w-lg max-h-[92dvh] rounded-2xl bg-white border border-neutral-200/90 shadow-2xl overflow-y-auto animate-in zoom-in-95 duration-150 font-sans">
             {/* Modal Header */}
             <div className="px-5 py-4 border-b border-neutral-100 flex items-center justify-between">
               <div>
@@ -3607,6 +3655,8 @@ export function AdminEnrollmentsManager({
               </div>
               <button
                 type="button"
+                aria-label="Close reschedule dialog"
+                disabled={isPending}
                 onClick={() => setReschedulingLessonId(null)}
                 className="p-1 rounded-lg text-body/60 hover:text-heading hover:bg-neutral-100 transition-colors cursor-pointer"
               >
@@ -3636,16 +3686,45 @@ export function AdminEnrollmentsManager({
                 </label>
                 <DateTimePicker
                   value={rescheduleDateInput}
-                  onChange={setRescheduleDateInput}
+                  disabled={isPending}
+                  onChange={value => { setRescheduleDateInput(value); setRescheduleError(""); }}
                   className="w-full"
                 />
               </div>
+              {series.length > 1 && (
+                <div className="rounded-xl bg-purple-50/70 p-3">
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-[#3C096C]"
+                      checked={moveFollowing} disabled={isPending}
+                      onChange={e => { setMoveFollowing(e.target.checked); setRescheduleError(""); }} />
+                    <span>
+                      <span className="block text-sm font-semibold text-heading">Also reschedule all future lessons</span>
+                      <span className="mt-1 block text-xs leading-5 text-body/80">
+                        Move {series.length} lessons in this enrollment, including this one. The gaps between lessons stay the same.
+                      </span>
+                    </span>
+                  </label>
+                  {moveFollowing && !!shift && (
+                    <details className="mt-2 text-xs text-[#3C096C]">
+                      <summary className="cursor-pointer font-semibold">Preview {series.length} new times (IST)</summary>
+                      <ol className="mt-2 max-h-36 space-y-1 overflow-y-auto">
+                        {series.map(l => <li key={l.id} className="flex flex-wrap justify-between gap-1">
+                          <span>{l.trackingCode}</span>
+                          <span>{formatToIST(Date.parse(l.startsAt) + shift, "EEE, d MMM yyyy · h:mm a")}</span>
+                        </li>)}
+                      </ol>
+                    </details>
+                  )}
+                </div>
+              )}
+              {rescheduleError && <p role="alert" className="text-sm text-rose-700">{rescheduleError}</p>}
             </div>
 
             {/* Modal Footer */}
             <div className="px-5 py-3.5 bg-neutral-50/80 border-t border-neutral-100 flex items-center justify-end gap-2">
               <button
                 type="button"
+                disabled={isPending}
                 onClick={() => setReschedulingLessonId(null)}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-body hover:text-heading hover:bg-neutral-100 transition-colors cursor-pointer"
               >
@@ -3654,7 +3733,7 @@ export function AdminEnrollmentsManager({
               <button
                 type="button"
                 onClick={() => handleReschedule(reschedulingLesson.id)}
-                disabled={isPending || !rescheduleDateInput}
+                disabled={isPending || !rescheduleDateInput || (moveFollowing && !shift)}
                 className="px-4 py-2 rounded-xl bg-[#3C096C] hover:bg-[#2F0755] text-white text-xs font-bold transition-all shadow-xs active:scale-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
                 {isPending ? (
@@ -3662,7 +3741,7 @@ export function AdminEnrollmentsManager({
                 ) : (
                   <>
                     <Check className="w-3.5 h-3.5" />
-                    <span>Confirm Reschedule</span>
+                    <span>{moveFollowing ? `Reschedule ${series.length} lessons` : "Confirm Reschedule"}</span>
                   </>
                 )}
               </button>

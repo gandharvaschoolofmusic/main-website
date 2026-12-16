@@ -127,6 +127,7 @@ const getCachedAdminEnrollmentsData = unstable_cache(
                 select: {
                   id: true,
                   trackingCode: true,
+                  groupRoomId: true,
                   payoutAmountMinor: true,
                   startsAt: true,
                   durationMinutes: true,
@@ -233,6 +234,7 @@ const getCachedAdminEnrollmentsData = unstable_cache(
           lessons: (e.lessons || []).map((l: any) => ({
             id: l.id,
             trackingCode: l.trackingCode || l.id,
+            isGroup: Boolean(l.groupRoomId),
             startsAt: l.startsAt.toISOString(),
             durationMinutes: l.durationMinutes,
             status: l.status,
